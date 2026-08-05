@@ -48,9 +48,9 @@ electron-builder.yml             конфиг упаковки
 src/
   shared/
     ipc.ts                       IPC-каналы и типы ImportResult, SaveResult, SetupMode
+    phonebook-api.ts             контракт моста PhonebookApi
   preload/
     preload.ts                   contextBridge → window.phonebook
-    phonebook-api.d.ts           тип window.phonebook для renderer
   main/
     main.ts                      точка входа: bootstrap, порядок старта, edge cases
     app-context.ts               сборка зависимостей (пути, репозиторий, настройки)
@@ -62,6 +62,7 @@ src/
     tray-menu.ts                 TrayMenu
   renderer/
     index.html                   единственный HTML для обоих окон
+    phonebook-api.d.ts           объявление window.phonebook
     main.ts                      bootstrapApplication + роуты
     app/
       contact-store.ts           ContactStore — контакты в памяти + подписка
@@ -166,12 +167,17 @@ pnpm add @angular/core @angular/common @angular/platform-browser @angular/router
     "lib": ["ES2022", "DOM"],
     "experimentalDecorators": true,
     "useDefineForClassFields": false,
+    "types": [],
     "outDir": "./out-tsc/app"
   },
-  "include": ["src/renderer/**/*.ts", "src/shared/**/*.ts", "src/preload/phonebook-api.d.ts"],
+  "include": ["src/renderer/**/*.ts", "src/shared/**/*.ts"],
   "exclude": ["src/**/*.test.ts"]
 }
 ```
+
+`types: []` и отсутствие `src/preload/**` в `include` работают только вместе: без
+второго `phonebook-api.d.ts` тянул бы `preload.ts` → `electron`, чей
+`/// <reference types="node" />` возвращает глобалы Node мимо `types`.
 
 - [ ] **Step 4a: Создать `tsconfig.spec.json`**
 
@@ -454,6 +460,15 @@ export type SetupMode = 'first-run' | 'settings';
 
 Run: `pnpm test -- ipc.test`
 Expected: PASS, 3 passed.
+
+Контракт моста объявляется явно в `src/shared/phonebook-api.ts`, а не выводится
+через `typeof api` из preload. Иначе renderer'у пришлось бы тянуть `preload.ts`
+в свою программу ради типа `window.phonebook`, вместе с ним — `electron`, а
+`electron.d.ts` содержит `/// <reference types="node" />`, который возвращает
+все глобалы Node независимо от `"types": []`. Тогда случайный `process.*` в
+коде renderer'а компилятор бы пропустил — ровно тот дефект, что уронил Task 1.
+Побочная польза: `const api: PhonebookApi = {...}` в preload проверяется на
+соответствие контракту, чего `typeof api` не мог по построению.
 
 - [ ] **Step 5: Написать `src/preload/preload.ts`**
 
