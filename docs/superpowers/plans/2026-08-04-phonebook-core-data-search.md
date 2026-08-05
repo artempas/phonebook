@@ -644,6 +644,29 @@ export function search(contacts: Contact[], query: string): RankedContact[] {
 }
 ```
 
+Совпадения разных токенов могут перекрыться в одном поле: по запросу «иванов иван» оба токена цепляются за слово «Иванов», давая вложенные диапазоны `[0,6)` и `[0,4)`. UI не должен получать вложенные интервалы, поэтому перед записью в `RankedContact` они склеиваются:
+
+```ts
+function mergeFieldMatches(matches: FieldMatch[]): FieldMatch[] {
+  const merged: FieldMatch[] = [];
+  const sorted = [...matches].sort((a, b) => a.field.localeCompare(b.field) || a.start - b.start);
+
+  for (const match of sorted) {
+    const last = merged[merged.length - 1];
+    if (last && last.field === match.field && match.start <= last.end) {
+      last.end = Math.max(last.end, match.end);
+    } else {
+      merged.push({ ...match });
+    }
+  }
+  return merged;
+}
+```
+
+Вызывается там, где формируется результат: `ranked.push({ contact, score: totalScore, matches: mergeFieldMatches(matches) })`.
+
+Осознанное ограничение: второе вхождение («Иван» на позиции 7) не подсвечивается — токен всегда цепляется за первое подходящее слово. Чтобы каждый токен занимал свой участок, пришлось бы менять сигнатуру `matchTier` и вести учёт занятых диапазонов; для книги на 2000 человек это усложнение ради косметики.
+
 - [ ] **Step 4: Запустить тесты — убедиться, что проходят**
 
 Run: `pnpm test -- search.service.test`
