@@ -68,6 +68,7 @@ src/
       focus-navigation.ts        nextFocusIndex, retainFocusIndex — чистые функции
       focus-navigation.test.ts
       search-panel.component.ts  панель поиска
+      highlight.component.ts          подсветка совпадений по FieldMatch[]
       search-panel.component.html
       search-panel.component.css
       setup-form.component.ts    первый запуск и настройки
@@ -1672,6 +1673,7 @@ git commit -m "feat: add ContactStore and focus navigation logic"
 ### Task 10: Панель поиска — компонент
 
 **Files:**
+- Create: `src/renderer/app/highlight.component.ts`
 - Create: `src/renderer/app/search-panel.component.ts`
 - Create: `src/renderer/app/search-panel.component.html`
 - Create: `src/renderer/app/search-panel.component.css`
@@ -1679,7 +1681,7 @@ git commit -m "feat: add ContactStore and focus navigation logic"
 
 **Interfaces:**
 - Consumes: `search`, `RankedContact` (`search.service.ts`), `ContactStore`, `nextFocusIndex`, `retainFocusIndex` (Task 9), `window.phonebook` (Task 2).
-- Produces: маршрут `/search`, DOM-контракт для e2e (Task 12): `[data-testid="search-input"]`, `[data-testid="result-row"]`, `[data-testid="result-row"].focused`, `[data-testid="row-phones"]`, `[data-testid="empty-state"]`.
+- Produces: маршрут `/search`, DOM-контракт для e2e (Task 12): `[data-testid="search-input"]`, `[data-testid="result-row"]`, `[data-testid="result-row"].focused`, `[data-testid="row-phones"]`, `[data-testid="empty-state"]`, `[data-testid="highlight"]`.
 
 - [ ] **Step 1: Написать `src/renderer/app/search-panel.component.ts`**
 
@@ -1687,15 +1689,16 @@ git commit -m "feat: add ContactStore and focus navigation logic"
 import { Component, ElementRef, ViewChild, signal, computed, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ContactStore } from './contact-store';
+import { HighlightComponent } from './highlight.component';
 import { nextFocusIndex, retainFocusIndex } from './focus-navigation';
-import { search, type RankedContact } from '../search/search.service';
+import { search, type FieldMatch, type RankedContact } from '../search/search.service';
 
 const PAGE_SIZE = 50;
 
 @Component({
   selector: 'app-search-panel',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, HighlightComponent],
   templateUrl: './search-panel.component.html',
   styleUrl: './search-panel.component.css',
 })
@@ -1754,6 +1757,10 @@ export class SearchPanelComponent implements OnInit {
     queueMicrotask(() => this.scrollFocusedIntoView());
   }
 
+  rangesFor(result: RankedContact, field: FieldMatch['field']): FieldMatch[] {
+    return result.matches.filter((match) => match.field === field);
+  }
+
   onRowClick(index: number): void {
     this.focusedIndex.set(index);
   }
@@ -1798,6 +1805,78 @@ export class SearchPanelComponent implements OnInit {
 }
 ```
 
+
+- [ ] **Step 2a: Написать `src/renderer/app/highlight.component.ts`**
+
+`SearchService` отдаёт позиции совпадений — они существуют ровно ради подсветки,
+и без потребителя ветка ядра отдаёт протестированную возможность, которой
+продукт не пользуется. Компонент режет строку на куски по диапазонам; диапазоны
+приходят уже склеенными и отсортированными по `start`, вложенных среди них нет.
+
+```ts
+import { Component, Input, computed, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+
+interface Piece {
+  text: string;
+  hit: boolean;
+}
+
+@Component({
+  selector: 'app-highlight',
+  standalone: true,
+  imports: [CommonModule],
+  template: `@for (piece of pieces(); track $index) {
+    @if (piece.hit) {
+      <mark data-testid="highlight">{{ piece.text }}</mark>
+    } @else {
+      {{ piece.text }}
+    }
+  }`,
+  styles: [`mark { background: #ffe58f; color: inherit; }`],
+})
+export class HighlightComponent {
+  private readonly textValue = signal('');
+  private readonly rangeValues = signal<{ start: number; end: number }[]>([]);
+
+  @Input({ required: true }) set text(value: string) {
+    this.textValue.set(value);
+  }
+
+  @Input() set ranges(value: { start: number; end: number }[]) {
+    this.rangeValues.set(value);
+  }
+
+  readonly pieces = computed<Piece[]>(() => {
+    const text = this.textValue();
+    const ranges = [...this.rangeValues()].sort((a, b) => a.start - b.start);
+    const pieces: Piece[] = [];
+    let cursor = 0;
+
+    for (const range of ranges) {
+      const start = Math.max(cursor, Math.min(range.start, text.length));
+      const end = Math.max(start, Math.min(range.end, text.length));
+      if (start > cursor) {
+        pieces.push({ text: text.slice(cursor, start), hit: false });
+      }
+      if (end > start) {
+        pieces.push({ text: text.slice(start, end), hit: true });
+      }
+      cursor = end;
+    }
+
+    if (cursor < text.length) {
+      pieces.push({ text: text.slice(cursor), hit: false });
+    }
+    return pieces;
+  });
+}
+```
+
+Позиции — индексы в **исходной** строке поля: `SearchService.matchTier`
+специально нормализует поле без схлопывания пробелов, чтобы длина не менялась.
+Резать нормализованный текст здесь нельзя.
+
 - [ ] **Step 2: Написать `src/renderer/app/search-panel.component.html`**
 
 ```html
@@ -1822,18 +1901,30 @@ export class SearchPanelComponent implements OnInit {
         [class.focused]="i === focusedIndex()"
         (click)="onRowClick(i)"
       >
-        <div class="name">{{ result.contact.fullName }}</div>
-        <div class="position">{{ result.contact.position }}</div>
+        <div class="name">
+          <app-highlight [text]="result.contact.fullName" [ranges]="rangesFor(result, 'fullName')" />
+        </div>
+        <div class="position">
+          <app-highlight [text]="result.contact.position" [ranges]="rangesFor(result, 'position')" />
+        </div>
 
         @if (i === focusedIndex()) {
-          <div class="org">{{ result.contact.division }} · {{ result.contact.department }}</div>
+          <div class="org">
+            <app-highlight [text]="result.contact.division" [ranges]="rangesFor(result, 'division')" />
+            ·
+            <app-highlight [text]="result.contact.department" [ranges]="rangesFor(result, 'department')" />
+          </div>
           <div data-testid="row-phones" class="phones">
             @for (phone of result.contact.phones; track phone.number) {
               <div class="phone"><span class="label">{{ phone.label }}</span> {{ phone.number }}</div>
             }
           </div>
         } @else {
-          <div class="org-inline">{{ result.contact.division }} · {{ result.contact.department }}</div>
+          <div class="org-inline">
+            <app-highlight [text]="result.contact.division" [ranges]="rangesFor(result, 'division')" />
+            ·
+            <app-highlight [text]="result.contact.department" [ranges]="rangesFor(result, 'department')" />
+          </div>
         }
       </div>
     }
@@ -1952,7 +2043,7 @@ Expected: PASS.
 - [ ] **Step 7: Commit**
 
 ```bash
-git add src/renderer/app/search-panel.component.ts src/renderer/app/search-panel.component.html src/renderer/app/search-panel.component.css src/renderer/main.ts
+git add src/renderer/app/highlight.component.ts src/renderer/app/search-panel.component.ts src/renderer/app/search-panel.component.html src/renderer/app/search-panel.component.css src/renderer/main.ts
 git commit -m "feat: add floating search panel component"
 ```
 
@@ -2442,6 +2533,7 @@ test('typing filters the list and focuses the first result', async () => {
   await expect(window.getByTestId('result-row')).toHaveCount(3);
   await window.getByTestId('search-input').fill('королев');
   await expect(window.getByTestId('result-row')).toHaveCount(1);
+  await expect(window.locator('[data-testid="highlight"]').first()).toHaveText('Королёв');
   await expect(window.locator('[data-testid="result-row"].focused')).toContainText('Королёв');
   await app.close();
 });
