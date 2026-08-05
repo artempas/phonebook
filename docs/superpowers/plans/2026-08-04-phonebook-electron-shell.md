@@ -132,8 +132,8 @@ pnpm add @angular/core @angular/common @angular/platform-browser @angular/router
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "composite": true,
-    "module": "CommonJS",
-    "moduleResolution": "Node",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
     "types": ["node"],
     "outDir": "dist",
     "rootDir": "src"

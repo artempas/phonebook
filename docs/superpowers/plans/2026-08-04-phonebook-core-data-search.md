@@ -29,7 +29,7 @@
 ```
 package.json          обновляется: добавляются devDependencies и скрипты
 tsconfig.json          создаётся: строгий конфиг для src/**/*.ts
-vitest.config.ts        создаётся: конфиг Vitest
+vitest.config.mts       создаётся: конфиг Vitest
 src/
   shared/
     contact.ts           интерфейсы Contact, Phone
@@ -55,7 +55,7 @@ src/
 **Files:**
 - Modify: `package.json`
 - Create: `tsconfig.json`
-- Create: `vitest.config.ts`
+- Create: `vitest.config.mts`
 - Create: `src/shared/contact.ts`
 - Create: `src/shared/settings.ts`
 - Test: `src/shared/settings.test.ts`
@@ -77,9 +77,10 @@ pnpm add -D typescript vitest @types/node
 {
   "compilerOptions": {
     "target": "ES2022",
-    "module": "CommonJS",
-    "moduleResolution": "Node",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
     "lib": ["ES2022"],
+    "types": ["node"],
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
@@ -92,7 +93,9 @@ pnpm add -D typescript vitest @types/node
 }
 ```
 
-- [ ] **Step 3: Создать `vitest.config.ts`**
+`nodenext`, а не снятый в TypeScript 7 `moduleResolution: "Node"` и не `bundler`: в `package.json` нет `"type": "module"`, поэтому tsc эмитит CommonJS, а разрешение модулей совпадает с настоящим алгоритмом `require()` Node. `types: ["node"]` нужен для `process.platform`.
+
+- [ ] **Step 3: Создать `vitest.config.mts`**
 
 ```ts
 import { defineConfig } from 'vitest/config';
@@ -103,6 +106,8 @@ export default defineConfig({
   },
 });
 ```
+
+Расширение `.mts`, а не `.ts`: в `package.json` нет `"type": "module"`, и нативный загрузчик конфигов Vite предупреждает про ESM-синтаксис в файле, который он грузит как CommonJS. Вывод тестов должен быть чистым.
 
 - [ ] **Step 4: Добавить скрипты в `package.json`**
 
@@ -192,7 +197,7 @@ Expected: no errors.
 - [ ] **Step 11: Commit**
 
 ```bash
-git add package.json tsconfig.json vitest.config.ts src/shared pnpm-lock.yaml
+git add package.json tsconfig.json vitest.config.mts src/shared pnpm-lock.yaml
 git commit -m "chore: scaffold TypeScript + Vitest, add Contact and Settings types"
 ```
 
