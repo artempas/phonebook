@@ -791,7 +791,20 @@ export class PopupWindow {
     this.centerOnActiveScreen();
     this.browserWindow.show();
     this.browserWindow.focus();
-    this.browserWindow.webContents.send(IPC_CHANNELS.focusAndSelect);
+    this.sendFocusAndSelect();
+  }
+
+  private sendFocusAndSelect(): void {
+    const { webContents } = this.browserWindow;
+    // Первый вызов может прийти раньше, чем страница загрузилась: тогда
+    // сообщение потерялось бы молча и поле ввода осталось бы без фокуса.
+    if (webContents.isLoading()) {
+      webContents.once('did-finish-load', () => {
+        webContents.send(IPC_CHANNELS.focusAndSelect);
+      });
+      return;
+    }
+    webContents.send(IPC_CHANNELS.focusAndSelect);
   }
 
   hide(): void {
@@ -1768,6 +1781,10 @@ export class SearchPanelComponent implements OnInit {
     this.rerunQuery(false);
 
     window.phonebook.onFocusAndSelect(() => this.focusAndSelect());
+
+    // Первый показ окна происходит раньше, чем этот обработчик подписался:
+    // сообщение из main до нас не доходит, поэтому фокусируемся сами.
+    this.focusAndSelect();
   }
 
   onQueryInput(value: string): void {
