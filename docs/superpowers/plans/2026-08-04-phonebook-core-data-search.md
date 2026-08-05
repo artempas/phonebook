@@ -33,8 +33,8 @@ vitest.config.ts        создаётся: конфиг Vitest
 src/
   shared/
     contact.ts           интерфейсы Contact, Phone
-    contact.test.ts
     settings.ts          интерфейс Settings, DEFAULT_SETTINGS
+    settings.test.ts
   main/
     contact-repository.ts       ContactRepository — чтение/запись contacts.json
     contact-repository.test.ts
@@ -50,17 +50,20 @@ src/
 
 ---
 
-### Task 1: Scaffolding — TypeScript + Vitest
+### Task 1: Scaffolding и общие типы
 
 **Files:**
 - Modify: `package.json`
 - Create: `tsconfig.json`
 - Create: `vitest.config.ts`
 - Create: `src/shared/contact.ts`
-- Test: `src/shared/contact.test.ts`
+- Create: `src/shared/settings.ts`
+- Test: `src/shared/settings.test.ts`
 
 **Interfaces:**
-- Produces: `Contact`, `Phone` (из `src/shared/contact.ts`), используются во всех последующих задачах этого плана и в плане Electron-обвязки.
+- Produces: `Contact`, `Phone` (`src/shared/contact.ts`), `Settings`, `DEFAULT_SETTINGS` (`src/shared/settings.ts`) — используются во всех последующих задачах этого плана и в плане Electron-обвязки.
+
+`contact.ts` — только объявления типов, без исполняемого кода, поэтому отдельного юнит-теста у него нет: его корректность проверяет `pnpm typecheck` и все задачи, которые им пользуются. Тест в этой задаче есть у `settings.ts`, где есть реальное значение по умолчанию.
 
 - [ ] **Step 1: Установить зависимости**
 
@@ -133,70 +136,7 @@ export interface Contact {
 }
 ```
 
-- [ ] **Step 6: Написать `src/shared/contact.test.ts`**
-
-```ts
-import { describe, it, expect } from 'vitest';
-import type { Contact, Phone } from './contact';
-
-describe('Contact shape', () => {
-  it('accepts a contact with all fields populated', () => {
-    const phone: Phone = { label: 'Мобильный', number: '+7 900 000-00-00' };
-    const contact: Contact = {
-      id: '1',
-      fullName: 'Иванов Иван',
-      position: 'Инженер',
-      division: 'Дирекция по разработке',
-      department: 'Отдел бэкенда',
-      phones: [phone],
-    };
-    expect(contact.phones).toHaveLength(1);
-  });
-
-  it('accepts a contact with only fullName populated', () => {
-    const contact: Contact = {
-      id: '2',
-      fullName: 'Безымянный Тестов',
-      position: '',
-      division: '',
-      department: '',
-      phones: [],
-    };
-    expect(contact.fullName).toBe('Безымянный Тестов');
-  });
-});
-```
-
-- [ ] **Step 7: Запустить тесты**
-
-Run: `pnpm test`
-Expected: PASS, 2 passed tests.
-
-- [ ] **Step 8: Проверить типы**
-
-Run: `pnpm typecheck`
-Expected: no errors.
-
-- [ ] **Step 9: Commit**
-
-```bash
-git add package.json tsconfig.json vitest.config.ts src/shared/contact.ts src/shared/contact.test.ts pnpm-lock.yaml
-git commit -m "chore: scaffold TypeScript + Vitest, add Contact/Phone types"
-```
-
----
-
-### Task 2: Settings type and defaults
-
-**Files:**
-- Create: `src/shared/settings.ts`
-- Test: `src/shared/settings.test.ts`
-
-**Interfaces:**
-- Consumes: ничего.
-- Produces: `Settings`, `DEFAULT_SETTINGS` — используются в Task 6 (`SettingsStore`) и в плане Electron-обвязки (экран первого запуска, окно настроек).
-
-- [ ] **Step 1: Написать падающий тест `src/shared/settings.test.ts`**
+- [ ] **Step 6: Написать падающий тест `src/shared/settings.test.ts`**
 
 ```ts
 import { describe, it, expect } from 'vitest';
@@ -211,20 +151,19 @@ describe('DEFAULT_SETTINGS', () => {
     expect(DEFAULT_SETTINGS.sourcePath).toBe('');
   });
 
-  it('defaults hotkey to Ctrl+Shift+Space on non-macOS', () => {
-    if (process.platform !== 'darwin') {
-      expect(DEFAULT_SETTINGS.hotkey).toBe('Ctrl+Shift+Space');
-    }
+  it('defaults hotkey to the accelerator matching the host platform', () => {
+    const expected = process.platform === 'darwin' ? 'Cmd+Shift+Space' : 'Ctrl+Shift+Space';
+    expect(DEFAULT_SETTINGS.hotkey).toBe(expected);
   });
 });
 ```
 
-- [ ] **Step 2: Запустить тест — убедиться, что падает**
+- [ ] **Step 7: Запустить тест — убедиться, что падает**
 
 Run: `pnpm test -- settings.test`
 Expected: FAIL — `settings.ts` не существует.
 
-- [ ] **Step 3: Написать `src/shared/settings.ts`**
+- [ ] **Step 8: Написать `src/shared/settings.ts`**
 
 ```ts
 export interface Settings {
@@ -240,21 +179,26 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 ```
 
-- [ ] **Step 4: Запустить тест — убедиться, что проходит**
+- [ ] **Step 9: Запустить тесты — убедиться, что проходят**
 
-Run: `pnpm test -- settings.test`
+Run: `pnpm test`
 Expected: PASS, 3 passed tests.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 10: Проверить типы**
+
+Run: `pnpm typecheck`
+Expected: no errors.
+
+- [ ] **Step 11: Commit**
 
 ```bash
-git add src/shared/settings.ts src/shared/settings.test.ts
-git commit -m "feat: add Settings type and defaults"
+git add package.json tsconfig.json vitest.config.ts src/shared pnpm-lock.yaml
+git commit -m "chore: scaffold TypeScript + Vitest, add Contact and Settings types"
 ```
 
 ---
 
-### Task 3: SearchService — нормализация и токенизация
+### Task 2: SearchService — нормализация и токенизация
 
 **Files:**
 - Create: `src/renderer/search/search.service.ts`
@@ -262,7 +206,7 @@ git commit -m "feat: add Settings type and defaults"
 
 **Interfaces:**
 - Consumes: ничего.
-- Produces: `normalizeText(input: string): string`, `tokenize(query: string): string[]` — используются внутри Task 4 и Task 5 этого же файла, и модифицируются, не переносятся.
+- Produces: `normalizeText(input: string): string`, `tokenize(query: string): string[]` — используются внутри Task 3 и Task 4 этого же файла, и модифицируются, не переносятся.
 
 - [ ] **Step 1: Написать падающие тесты**
 
@@ -343,17 +287,17 @@ git commit -m "feat: add text normalization and tokenization for search"
 
 ---
 
-### Task 4: SearchService — сопоставление токена с полем (matchTier)
+### Task 3: SearchService — сопоставление токена с полем (matchTier)
 
 **Files:**
 - Modify: `src/renderer/search/search.service.ts`
 - Modify: `src/renderer/search/search.service.test.ts`
 
 **Interfaces:**
-- Consumes: `normalizeText` (Task 3, не экспортируется наружу как публичный API поиска — используется внутри).
-- Produces: `matchTier(token: string, fieldValue: string): FieldMatchResult | null`, `FieldMatchResult { tier: 1 | 2 | 3; start: number; end: number }` — используется в Task 5.
+- Consumes: `normalizeText` (Task 2, не экспортируется наружу как публичный API поиска — используется внутри).
+- Produces: `matchTier(token: string, fieldValue: string): FieldMatchResult | null`, `FieldMatchResult { tier: 1 | 2 | 3; start: number; end: number }` — используется в Task 4.
 
-Функция **не экспортируется** из модуля (внутренняя деталь реализации) — тестируется опосредованно через `search()` в Task 5, но пишется и проверяется как отдельная единица в этой задаче через временный именованный экспорт, который Task 5 сделает внутренним при необходимости. Чтобы не переписывать тесты между задачами, экспортируем `matchTier` сразу и оставляем экспортированным — это не противоречит спецификации (SearchService — модуль с несколькими функциями, а не только `search()`).
+Функция **экспортируется** из модуля и тестируется напрямую: SearchService — модуль с несколькими функциями, а не только `search()`, и отдельный тест на скорер даёт таблицу «токен → уровень совпадения», которую через `search()` пришлось бы восстанавливать косвенно.
 
 - [ ] **Step 1: Дописать падающие тесты в `search.service.test.ts`**
 
@@ -388,9 +332,10 @@ describe('matchTier', () => {
     expect(matchTier('королев', 'Королёв Пётр')).toEqual({ tier: 3, start: 0, end: 7 });
   });
 
-  it('prefers the highest tier available (word-start over substring)', () => {
-    const result = matchTier('ван', 'Иван Иванов');
-    expect(result).toEqual({ tier: 3, start: 5, end: 8 });
+  it('prefers a word-start match over an earlier substring match', () => {
+    // «диван» содержит «иван» внутри слова, «Иванов» начинается с него — побеждает второе.
+    const result = matchTier('иван', 'Диван Иванов');
+    expect(result).toEqual({ tier: 3, start: 6, end: 10 });
   });
 });
 ```
@@ -473,14 +418,14 @@ git commit -m "feat: add matchTier field-matching scorer for search"
 
 ---
 
-### Task 5: SearchService — search() с весами полей, AND-фильтром и сортировкой
+### Task 4: SearchService — search() с весами полей, AND-фильтром и сортировкой
 
 **Files:**
 - Modify: `src/renderer/search/search.service.ts`
 - Modify: `src/renderer/search/search.service.test.ts`
 
 **Interfaces:**
-- Consumes: `tokenize` (Task 3), `matchTier` (Task 4), `Contact` (`src/shared/contact.ts`, Task 1).
+- Consumes: `tokenize` (Task 2), `matchTier` (Task 3), `Contact` (`src/shared/contact.ts`, Task 1).
 - Produces: `search(contacts: Contact[], query: string): RankedContact[]`, `RankedContact { contact: Contact; score: number; matches: FieldMatch[] }`, `FieldMatch { field: 'fullName' | 'position' | 'division' | 'department'; start: number; end: number }` — это единственный публичный API поиска, который будет использовать `ContactStore`/`SearchPanel` в плане Electron-обвязки.
 
 - [ ] **Step 1: Написать падающие тесты**
@@ -681,7 +626,7 @@ git commit -m "feat: implement weighted multi-token search with ranking"
 
 ---
 
-### Task 6: ContactRepository — чтение и запись кэша контактов
+### Task 5: ContactRepository — чтение и запись кэша контактов
 
 **Files:**
 - Create: `src/main/contact-repository.ts`
@@ -875,14 +820,14 @@ git commit -m "feat: add ContactRepository with cache quarantine on corruption"
 
 ---
 
-### Task 7: SettingsStore — чтение и запись настроек с инжектируемым автозапуском
+### Task 6: SettingsStore — чтение и запись настроек с инжектируемым автозапуском
 
 **Files:**
 - Create: `src/main/settings-store.ts`
 - Test: `src/main/settings-store.test.ts`
 
 **Interfaces:**
-- Consumes: `Settings`, `DEFAULT_SETTINGS` (`src/shared/settings.ts`, Task 2).
+- Consumes: `Settings`, `DEFAULT_SETTINGS` (`src/shared/settings.ts`, Task 1).
 - Produces: `SettingsStore` class с методами `load(): Settings` и `save(settings: Settings): void`; конструктор `(settingsFilePath: string, setAutostart?: (enabled: boolean) => void)`. План Electron-обвязки передаёт `setAutostart = (enabled) => app.setLoginItemSettings({ openAtLogin: enabled })`.
 
 - [ ] **Step 1: Написать падающие тесты**
@@ -1019,7 +964,7 @@ git commit -m "feat: add SettingsStore with injectable autostart callback"
 
 ---
 
-### Task 8: ExcelImporter — заглушка с фикстурой демо-контактов
+### Task 7: ExcelImporter — заглушка с фикстурой демо-контактов
 
 **Files:**
 - Create: `src/main/excel-importer.ts`
@@ -1191,7 +1136,7 @@ Expected: PASS, все 6 тестов зелёные.
 - [ ] **Step 5: Прогнать весь набор тестов плана**
 
 Run: `pnpm test`
-Expected: все тесты (Task 1–8) зелёные.
+Expected: все тесты (Task 1–7) зелёные.
 
 Run: `pnpm typecheck`
 Expected: no errors.
@@ -1207,6 +1152,6 @@ git commit -m "feat: add ExcelImporter stub with deterministic fixture contacts"
 
 ## Self-Review Notes
 
-- **Покрытие спеки:** типы данных (Task 1–2), нормализация/токенизация/скоринг/веса/AND/пустой запрос/подсветка (Task 3–5, все пункты раздела «Тестирование → SearchService» спеки), ContactRepository с битым кэшем и чужой `schemaVersion` (Task 6, раздел «Тестирование → ContactRepository» и «Краевые случаи → Кэша нет / не разбирается»), SettingsStore с автозапуском (Task 7, раздел «Тестирование → SettingsStore»), ExcelImporter-заглушка с фикстурой (Task 8, раздел «Main process → ExcelImporter»). Всё, что относится к Excel-парсеру, окнам, трею, хоткею, IPC и e2e, сознательно вынесено в план `2026-08-04-phonebook-electron-shell.md`.
+- **Покрытие спеки:** типы данных (Task 1), нормализация/токенизация/скоринг/веса/AND/пустой запрос/подсветка (Task 2–4, все пункты раздела «Тестирование → SearchService» спеки), ContactRepository с битым кэшем и чужой `schemaVersion` (Task 5, раздел «Тестирование → ContactRepository» и «Краевые случаи → Кэша нет / не разбирается»), SettingsStore с автозапуском (Task 6, раздел «Тестирование → SettingsStore»), ExcelImporter-заглушка с фикстурой (Task 7, раздел «Main process → ExcelImporter»). Всё, что относится к Excel-парсеру, окнам, трею, хоткею, IPC и e2e, сознательно вынесено в план `2026-08-04-phonebook-electron-shell.md`.
 - **Плейсхолдеры:** отсутствуют — каждый шаг содержит рабочий код.
-- **Согласованность типов:** `Contact`/`Phone` (Task 1) используются без изменений в Task 3–8; `Settings`/`DEFAULT_SETTINGS` (Task 2) — без изменений в Task 7; сигнатура `search(contacts, query): RankedContact[]` из Task 5 — то, что план Electron-обвязки обязан импортировать как есть.
+- **Согласованность типов:** `Contact`/`Phone` (Task 1) используются без изменений в Task 2–7; `Settings`/`DEFAULT_SETTINGS` (Task 1) — без изменений в Task 6; сигнатура `search(contacts, query): RankedContact[]` из Task 4 — то, что план Electron-обвязки обязан импортировать как есть.
