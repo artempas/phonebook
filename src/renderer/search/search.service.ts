@@ -17,6 +17,10 @@ export interface FieldMatchResult {
   end: number;
 }
 
+// Только посимвольные замены, без схлопывания пробелов и без trim: длина
+// строки не меняется, поэтому start/end остаются валидными индексами в
+// ИСХОДНОМ значении поля — по ним UI подсвечивает совпадение. Заменить это
+// на normalizeText нельзя: он меняет длину и сдвинет подсветку.
 function fieldNormalize(value: string): string {
   return value.toLowerCase().replace(/ё/g, 'е');
 }
@@ -28,6 +32,27 @@ function findWordStart(normField: string, needle: string): { start: number; end:
     const word = match[0];
     if (word.startsWith(needle)) {
       return { start: match.index, end: match.index + needle.length };
+    }
+  }
+  return null;
+}
+
+function findWordStartWithOneSkip(
+  normField: string,
+  needle: string
+): { start: number; end: number } | null {
+  const wordRegex = /\S+/g;
+  let match: RegExpExecArray | null;
+  while ((match = wordRegex.exec(normField))) {
+    const word = match[0];
+    for (let i = 0; i < word.length; i++) {
+      const variant = word.slice(0, i) + word.slice(i + 1);
+      if (variant.startsWith(needle)) {
+        // Совпавшая часть исходного слова на один символ длиннее запроса —
+        // пропущенная буква входит в подсветку.
+        const matchedLength = Math.min(needle.length + 1, word.length);
+        return { start: match.index, end: match.index + matchedLength };
+      }
     }
   }
   return null;
@@ -51,13 +76,9 @@ export function matchTier(token: string, fieldValue: string): FieldMatchResult |
   }
 
   if (normToken.length >= 2) {
-    for (let i = 0; i < normToken.length; i++) {
-      const variant = normToken.slice(0, i) + normToken.slice(i + 1);
-      if (variant.length === 0) continue;
-      const fuzzyMatch = findWordStart(normField, variant);
-      if (fuzzyMatch) {
-        return { tier: 1, start: fuzzyMatch.start, end: fuzzyMatch.end };
-      }
+    const fuzzy = findWordStartWithOneSkip(normField, normToken);
+    if (fuzzy) {
+      return { tier: 1, start: fuzzy.start, end: fuzzy.end };
     }
   }
 

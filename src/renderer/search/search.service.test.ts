@@ -48,9 +48,14 @@ describe('matchTier', () => {
     expect(result).toEqual({ tier: 2, start: 1, end: 6 });
   });
 
-  it('scores tier 1 for a fuzzy match with one skipped letter', () => {
+  it('scores tier 1 for a letter skipped at the end of the word', () => {
     const result = matchTier('иванв', 'Иванов Иван');
-    expect(result).toEqual({ tier: 1, start: 0, end: 4 });
+    expect(result).toEqual({ tier: 1, start: 0, end: 6 });
+  });
+
+  it('scores tier 1 for a letter skipped in the middle of the word', () => {
+    const result = matchTier('ивнов', 'Иванов Иван');
+    expect(result).toEqual({ tier: 1, start: 0, end: 6 });
   });
 
   it('returns null when nothing matches', () => {
@@ -69,5 +74,17 @@ describe('matchTier', () => {
     // «диван» содержит «иван» внутри слова, «Иванов» начинается с него — побеждает второе.
     const result = matchTier('иван', 'Диван Иванов');
     expect(result).toEqual({ tier: 3, start: 6, end: 10 });
+  });
+
+  it('returns correct indices that slice the raw field value', () => {
+    // Regression test: fieldNormalize preserves string length so indices stay valid
+    // for the original fieldValue (needed for UI highlighting).
+    const fieldValue = '  Иванов  Петр  ';
+    const result = matchTier('иван', fieldValue);
+    expect(result).not.toBeNull();
+    if (result) {
+      const sliced = fieldValue.slice(result.start, result.end);
+      expect(sliced).toBe('Иван');
+    }
   });
 });
