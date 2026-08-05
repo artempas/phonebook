@@ -68,7 +68,7 @@ src/
 - [ ] **Step 1: Установить зависимости**
 
 ```bash
-pnpm add -D typescript vitest @types/node
+pnpm add -D typescript@~6.0.3 vitest @types/node
 ```
 
 - [ ] **Step 2: Создать `tsconfig.json`**
@@ -1277,6 +1277,20 @@ git commit -m "feat: add ExcelImporter stub with deterministic fixture contacts"
 
 Итог: 59 тестов, `pnpm typecheck` чист. Тестов в коде больше, чем в блоках выше:
 блоки задач показывают минимум, с которого начинали, а не финальный набор.
+
+## Правки после старта плана Electron-обвязки
+
+- **`typescript` прижат к `~6.0.3`.** Angular объявляет peer-зависимость
+  `typescript >=6.0 <6.1`, а Task 1 ставил его без версии и получал 7.x —
+  `@angular/compiler-cli` на нём падает ещё до чтения исходников.
+- **`src/shared/settings.ts` больше не читает `process.platform`.** Модуль
+  импортирует и renderer, где `process` не существует: `contextIsolation`
+  включён, `nodeIntegration` выключен. Обращение на верхнем уровне уронило бы
+  экран первого запуска на `ReferenceError` — ошибка типов из `tsconfig.app.json`
+  была лишь вестником. Вместо константы `DEFAULT_SETTINGS` модуль отдаёт
+  `defaultSettings(platform: string)`; платформу подставляет `SettingsStore`,
+  который живёт в main. Побочная польза: тест теперь проверяет обе ветки
+  напрямую, а не повторяет производственное выражение.
 
 ## Передаётся следующему этапу
 

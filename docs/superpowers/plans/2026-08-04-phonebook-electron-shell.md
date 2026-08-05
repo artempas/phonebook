@@ -106,7 +106,11 @@ e2e/
 
 ```bash
 pnpm add -D electron @playwright/test
-pnpm add -D @angular/cli @angular/compiler-cli @angular/build typescript
+pnpm add -D @angular/cli @angular/compiler-cli @angular/build
+# Angular объявляет peer-зависимость typescript >=6.0 <6.1. Установленный ядром
+# TypeScript 7 роняет @angular/compiler-cli ещё до чтения исходников, поэтому
+# версия прижимается к поддерживаемому Angular диапазону.
+pnpm add -D typescript@~6.0.3
 pnpm add @angular/core @angular/common @angular/platform-browser @angular/router zone.js rxjs tslib
 ```
 
@@ -2090,7 +2094,9 @@ git commit -m "feat: add floating search panel component"
 - Modify: `src/renderer/main.ts`
 
 **Interfaces:**
-- Consumes: `window.phonebook` (Task 2), `Settings`, `DEFAULT_SETTINGS`.
+- Consumes: `window.phonebook` (Task 2), `Settings`.
+
+Renderer НЕ импортирует значения по умолчанию из `src/shared/settings.ts`: они зависят от платформы, а `process` в renderer'е не существует (`contextIsolation` включён, `nodeIntegration` выключен). Начальные значения приходят из `getSettings()` по IPC — main их и вычисляет.
 - Produces: маршрут `/setup`, DOM-контракт для e2e (Task 12): `[data-testid="setup-form"]`, `[data-testid="pick-file"]`, `[data-testid="file-status"]`, `[data-testid="hotkey-capture"]`, `[data-testid="autostart"]`, `[data-testid="reimport"]`, `[data-testid="done"]`, `[data-testid="setup-error"]`.
 
 - [ ] **Step 1: Написать `src/renderer/app/hotkey-capture.component.ts`**
@@ -2190,7 +2196,6 @@ function normalizeKey(event: KeyboardEvent): string {
 import { Component, OnInit, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HotkeyCaptureComponent } from './hotkey-capture.component';
-import { DEFAULT_SETTINGS } from '../../shared/settings';
 import type { SetupMode } from '../../shared/ipc';
 
 @Component({
@@ -2202,8 +2207,11 @@ import type { SetupMode } from '../../shared/ipc';
 })
 export class SetupFormComponent implements OnInit {
   readonly mode = signal<SetupMode>('first-run');
-  readonly hotkey = signal(DEFAULT_SETTINGS.hotkey);
-  readonly autostart = signal(DEFAULT_SETTINGS.autostart);
+  // Пустые начальные значения, а не значения по умолчанию из shared:
+  // настоящие приезжают из getSettings() в ngOnInit, а до этого кнопка
+  // «Готово» и так заблокирована пустым хоткеем.
+  readonly hotkey = signal('');
+  readonly autostart = signal(true);
   readonly sourcePath = signal('');
   readonly fileStatus = signal('');
   readonly error = signal('');
