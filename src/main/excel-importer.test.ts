@@ -38,8 +38,10 @@ describe('importContacts (stub)', () => {
     writeFileSync(xlsxPath, '', 'utf-8');
     const contacts = await importContacts(xlsxPath);
     const divisions = new Set(contacts.map((c) => c.division));
+    const departments = new Set(contacts.map((c) => c.department));
     const phoneCounts = new Set(contacts.map((c) => c.phones.length));
     expect(divisions.size).toBeGreaterThan(1);
+    expect(departments.size).toBeGreaterThan(1);
     expect(phoneCounts.has(0)).toBe(true);
     expect(phoneCounts.has(2)).toBe(true);
   });
@@ -49,6 +51,16 @@ describe('importContacts (stub)', () => {
     writeFileSync(xlsxPath, '', 'utf-8');
     const contacts = await importContacts(xlsxPath);
     expect(contacts.some((c) => c.position === '' && c.division === '')).toBe(true);
+  });
+
+  it('generates fixture contacts with varied full names', async () => {
+    const xlsxPath = join(dir, 'contacts.xlsx');
+    writeFileSync(xlsxPath, '', 'utf-8');
+    const contacts = await importContacts(xlsxPath);
+    const fullNames = new Set(contacts.map((c) => c.fullName));
+    // With properly decoupled name indices, should have significantly more than 10 distinct names.
+    // 36 total contacts with varied first and last names should produce at least 30 distinct pairs.
+    expect(fullNames.size).toBeGreaterThanOrEqual(30);
   });
 
   it('produces stable ids across repeated imports of the same fixture', async () => {
