@@ -42,6 +42,7 @@ angular.json                     конфиг Angular CLI: sourceRoot = src/rend
 tsconfig.json                    базовый конфиг (общие опции)
 tsconfig.main.json               main + preload + shared → CommonJS, dist/
 tsconfig.app.json                renderer → Angular
+tsconfig.spec.json               тесты → только проверка типов, без эмита
 playwright.config.ts             конфиг e2e
 electron-builder.yml             конфиг упаковки
 src/
@@ -89,6 +90,7 @@ e2e/
 - Modify: `tsconfig.json`
 - Create: `tsconfig.main.json`
 - Create: `tsconfig.app.json`
+- Create: `tsconfig.spec.json`
 - Create: `angular.json`
 - Create: `src/renderer/index.html`
 - Create: `src/renderer/main.ts`
@@ -122,7 +124,11 @@ pnpm add @angular/core @angular/common @angular/platform-browser @angular/router
     "resolveJsonModule": true
   },
   "files": [],
-  "references": [{ "path": "./tsconfig.main.json" }, { "path": "./tsconfig.app.json" }]
+  "references": [
+    { "path": "./tsconfig.main.json" },
+    { "path": "./tsconfig.app.json" },
+    { "path": "./tsconfig.spec.json" }
+  ]
 }
 ```
 
@@ -162,6 +168,31 @@ pnpm add @angular/core @angular/common @angular/platform-browser @angular/router
   "exclude": ["src/**/*.test.ts"]
 }
 ```
+
+- [ ] **Step 4a: Создать `tsconfig.spec.json`**
+
+```json
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "composite": true,
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "lib": ["ES2022", "DOM"],
+    "types": ["node"],
+    "experimentalDecorators": true,
+    "useDefineForClassFields": false,
+    "outDir": "./out-tsc/spec"
+  },
+  "include": ["src/**/*.test.ts", "src/**/*.ts"]
+}
+```
+
+Тесты исключены из двух других проектов намеренно: `tsconfig.main.json` эмитит в
+`dist/`, и скомпилированные тесты попали бы в пакет. Но без третьего проекта
+`tsc -b` вообще перестал бы их видеть, и 59 тестов остались бы без проверки
+типов, которую до этого давал `tsc --noEmit`. Этот проект ничего не эмитит
+полезного (`out-tsc/spec` в `.gitignore`) и существует только ради типов.
 
 - [ ] **Step 5: Создать `angular.json`**
 
@@ -335,7 +366,7 @@ test-results/
 - [ ] **Step 16: Commit**
 
 ```bash
-git add package.json tsconfig.json tsconfig.main.json tsconfig.app.json angular.json playwright.config.ts .gitignore src/main/main.ts src/renderer e2e pnpm-lock.yaml
+git add package.json tsconfig.json tsconfig.main.json tsconfig.app.json tsconfig.spec.json angular.json playwright.config.ts .gitignore src/main/main.ts src/renderer e2e pnpm-lock.yaml
 git commit -m "chore: scaffold Electron main process and Angular renderer with smoke e2e"
 ```
 
