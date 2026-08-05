@@ -10,3 +10,56 @@ export function tokenize(query: string): string[] {
   const normalized = normalizeText(query);
   return normalized.length === 0 ? [] : normalized.split(' ');
 }
+
+export interface FieldMatchResult {
+  tier: 1 | 2 | 3;
+  start: number;
+  end: number;
+}
+
+function fieldNormalize(value: string): string {
+  return value.toLowerCase().replace(/ё/g, 'е');
+}
+
+function findWordStart(normField: string, needle: string): { start: number; end: number } | null {
+  const wordRegex = /\S+/g;
+  let match: RegExpExecArray | null;
+  while ((match = wordRegex.exec(normField))) {
+    const word = match[0];
+    if (word.startsWith(needle)) {
+      return { start: match.index, end: match.index + needle.length };
+    }
+  }
+  return null;
+}
+
+export function matchTier(token: string, fieldValue: string): FieldMatchResult | null {
+  if (token.length === 0 || fieldValue.length === 0) {
+    return null;
+  }
+  const normField = fieldNormalize(fieldValue);
+  const normToken = fieldNormalize(token);
+
+  const wordStart = findWordStart(normField, normToken);
+  if (wordStart) {
+    return { tier: 3, start: wordStart.start, end: wordStart.end };
+  }
+
+  const substringIndex = normField.indexOf(normToken);
+  if (substringIndex !== -1) {
+    return { tier: 2, start: substringIndex, end: substringIndex + normToken.length };
+  }
+
+  if (normToken.length >= 2) {
+    for (let i = 0; i < normToken.length; i++) {
+      const variant = normToken.slice(0, i) + normToken.slice(i + 1);
+      if (variant.length === 0) continue;
+      const fuzzyMatch = findWordStart(normField, variant);
+      if (fuzzyMatch) {
+        return { tier: 1, start: fuzzyMatch.start, end: fuzzyMatch.end };
+      }
+    }
+  }
+
+  return null;
+}

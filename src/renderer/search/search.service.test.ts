@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeText, tokenize } from './search.service';
+import { normalizeText, tokenize, matchTier } from './search.service';
 
 describe('normalizeText', () => {
   it('lowercases text', () => {
@@ -34,5 +34,40 @@ describe('tokenize', () => {
 
   it('normalizes tokens', () => {
     expect(tokenize('  Королёв   ИВАНОВ  ')).toEqual(['королев', 'иванов']);
+  });
+});
+
+describe('matchTier', () => {
+  it('scores tier 3 for a word-start match', () => {
+    const result = matchTier('иван', 'Иванов Иван');
+    expect(result).toEqual({ tier: 3, start: 0, end: 4 });
+  });
+
+  it('scores tier 2 for a substring match not at word start', () => {
+    const result = matchTier('ванов', 'Иванов Иван');
+    expect(result).toEqual({ tier: 2, start: 1, end: 6 });
+  });
+
+  it('scores tier 1 for a fuzzy match with one skipped letter', () => {
+    const result = matchTier('иванв', 'Иванов Иван');
+    expect(result).toEqual({ tier: 1, start: 0, end: 4 });
+  });
+
+  it('returns null when nothing matches', () => {
+    expect(matchTier('петров', 'Иванов Иван')).toBeNull();
+  });
+
+  it('does not match a permutation (ивнаов) as a typo', () => {
+    expect(matchTier('ивнаов', 'Иванов Иван')).toBeNull();
+  });
+
+  it('is case-insensitive and normalizes ё/е', () => {
+    expect(matchTier('королев', 'Королёв Пётр')).toEqual({ tier: 3, start: 0, end: 7 });
+  });
+
+  it('prefers a word-start match over an earlier substring match', () => {
+    // «диван» содержит «иван» внутри слова, «Иванов» начинается с него — побеждает второе.
+    const result = matchTier('иван', 'Диван Иванов');
+    expect(result).toEqual({ tier: 3, start: 6, end: 10 });
   });
 });
