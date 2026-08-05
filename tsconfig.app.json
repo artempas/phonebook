@@ -7,7 +7,8 @@
     "lib": ["ES2022", "DOM"],
     "experimentalDecorators": true,
     "useDefineForClassFields": false,
-    "outDir": "./out-tsc/app"
+    "outDir": "./out-tsc/app",
+    "types": []
   },
   "include": ["src/renderer/**/*.ts", "src/shared/**/*.ts", "src/preload/phonebook-api.d.ts"],
   "exclude": ["src/**/*.test.ts"]
