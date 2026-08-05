@@ -104,6 +104,25 @@ export interface FieldMatch {
   end: number;
 }
 
+// Merges overlapping match ranges within the same field. When multiple tokens hit
+// the same word (e.g., 'иванов иван' both matching 'Иванов'), we get nested intervals
+// that confuse UI highlighting. This normalizes them to non-overlapping spans,
+// accepting that secondary occurrences of a field stay unhighlighted.
+function mergeFieldMatches(matches: FieldMatch[]): FieldMatch[] {
+  const merged: FieldMatch[] = [];
+  const sorted = [...matches].sort((a, b) => a.field.localeCompare(b.field) || a.start - b.start);
+
+  for (const match of sorted) {
+    const last = merged[merged.length - 1];
+    if (last && last.field === match.field && match.start <= last.end) {
+      last.end = Math.max(last.end, match.end);
+    } else {
+      merged.push({ ...match });
+    }
+  }
+  return merged;
+}
+
 export interface RankedContact {
   contact: Contact;
   score: number;
@@ -150,7 +169,7 @@ export function search(contacts: Contact[], query: string): RankedContact[] {
     }
 
     if (allTokensMatched) {
-      ranked.push({ contact, score: totalScore, matches });
+      ranked.push({ contact, score: totalScore, matches: mergeFieldMatches(matches) });
     }
   }
 

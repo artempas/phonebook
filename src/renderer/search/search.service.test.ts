@@ -174,4 +174,20 @@ describe('search — order table', () => {
     const top = results[0];
     expect(top.matches).toEqual([{ field: 'fullName', start: 0, end: 4 }]);
   });
+
+  it('merges overlapping ranges when two tokens match the same field', () => {
+    const results = search(CONTACTS, 'иванов иван');
+    const top = results[0];
+    // Both tokens match the first word 'Иванов', should merge to single range
+    expect(top.matches).toEqual([{ field: 'fullName', start: 0, end: 6 }]);
+  });
+
+  it('keeps separate ranges when tokens match different fields', () => {
+    const results = search(CONTACTS, 'иванов бухг');
+    const top = results[0];
+    // 'иванов' matches fullName, 'бухг' matches position—should have two entries
+    expect(top.matches).toHaveLength(2);
+    expect(top.matches.some((m) => m.field === 'fullName')).toBe(true);
+    expect(top.matches.some((m) => m.field === 'position')).toBe(true);
+  });
 });
