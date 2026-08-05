@@ -90,11 +90,79 @@ describe('ContactRepository', () => {
     const repo = new ContactRepository(cacheFilePath);
     // Should not throw, even though quarantine fails internally
     expect(repo.load()).toEqual({ status: 'corrupt' });
+    // Not losing data is the entire point of the catch: the corrupt file must
+    // remain in place rather than disappearing into a failed rename.
+    expect(existsSync(cacheFilePath)).toBe(true);
   });
 
   it('does not leave .tmp file after successful save', () => {
     const repo = new ContactRepository(cacheFilePath);
     repo.save(SAMPLE_CONTACTS, 'C:\\source.xlsx');
+    expect(existsSync(`${cacheFilePath}.tmp`)).toBe(false);
+  });
+
+  it('quarantines a cache whose contacts entry is missing a field', () => {
+    writeFileSync(
+      cacheFilePath,
+      JSON.stringify({
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+        importedAt: '',
+        sourcePath: '',
+        contacts: [{ id: 'x' }],
+      }),
+      'utf-8'
+    );
+    const repo = new ContactRepository(cacheFilePath);
+    expect(repo.load()).toEqual({ status: 'corrupt' });
+    expect(existsSync(`${cacheFilePath}.bak`)).toBe(true);
+    expect(existsSync(cacheFilePath)).toBe(false);
+  });
+
+  it('quarantines a cache whose contacts array contains a non-object entry', () => {
+    writeFileSync(
+      cacheFilePath,
+      JSON.stringify({
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+        importedAt: '',
+        sourcePath: '',
+        contacts: ['garbage', null],
+      }),
+      'utf-8'
+    );
+    const repo = new ContactRepository(cacheFilePath);
+    expect(repo.load()).toEqual({ status: 'corrupt' });
+    expect(existsSync(`${cacheFilePath}.bak`)).toBe(true);
+  });
+
+  it('reports corrupt without quarantining when the cache file cannot be read', () => {
+    // На Windows надёжнее всего воспроизвести ошибку чтения существующего пути,
+    // сделав по этому пути директорию: readFileSync упадёт с EISDIR, а не ENOENT,
+    // и файл на диске при этом не тронут.
+    rmSync(cacheFilePath, { force: true });
+    mkdirSync(cacheFilePath);
+    const repo = new ContactRepository(cacheFilePath);
+    expect(repo.load()).toEqual({ status: 'corrupt' });
+    expect(existsSync(`${cacheFilePath}.bak`)).toBe(false);
+    expect(existsSync(cacheFilePath)).toBe(true);
+  });
+
+  it('saves over an existing cache file and reflects the new contents on load', () => {
+    const repo = new ContactRepository(cacheFilePath);
+    repo.save(SAMPLE_CONTACTS, 'C:\\source.xlsx');
+
+    const secondContacts: Contact[] = [
+      {
+        id: '2',
+        fullName: 'Петров Пётр',
+        position: 'Инженер',
+        division: 'Дирекция по разработке',
+        department: 'Отдел бэкенда',
+        phones: [],
+      },
+    ];
+    repo.save(secondContacts, 'C:\\second.xlsx');
+
+    expect(repo.load()).toEqual({ status: 'ok', contacts: secondContacts });
     expect(existsSync(`${cacheFilePath}.tmp`)).toBe(false);
   });
 });

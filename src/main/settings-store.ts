@@ -30,6 +30,10 @@ export class SettingsStore {
 
   save(settings: Settings): void {
     mkdirSync(dirname(this.settingsFilePath), { recursive: true });
+    // В отличие от ContactRepository, здесь пишем файл напрямую, без временного
+    // файла и rename: настройки дёшево пересоздать заново, а частичная запись
+    // и так покрывается поштучными дефолтами при загрузке — усложнять запись
+    // ради атомарности не имеет смысла.
     writeFileSync(this.settingsFilePath, JSON.stringify(settings, null, 2), 'utf-8');
     this.setAutostart(settings.autostart);
   }

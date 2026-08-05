@@ -56,6 +56,15 @@ describe('SettingsStore', () => {
     ).not.toThrow();
   });
 
+  it('does not invoke the setAutostart callback on load', () => {
+    const store = new SettingsStore(settingsFilePath);
+    store.save({ hotkey: 'Ctrl+Alt+P', autostart: true, sourcePath: 'C:\\a.xlsx' });
+
+    const spy = vi.fn();
+    new SettingsStore(settingsFilePath, spy).load();
+    expect(spy).not.toHaveBeenCalled();
+  });
+
   it('creates the parent directory on save if missing', () => {
     const nestedPath = join(dir, 'nested', 'settings.json');
     const store = new SettingsStore(nestedPath);

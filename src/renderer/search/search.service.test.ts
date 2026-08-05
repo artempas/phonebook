@@ -11,6 +11,10 @@ describe('normalizeText', () => {
     expect(normalizeText('Королёв')).toBe('королев');
   });
 
+  it('replaces uppercase Ё with е', () => {
+    expect(normalizeText('КОРОЛЁВ')).toBe('королев');
+  });
+
   it('collapses repeated spaces', () => {
     expect(normalizeText('иванов    иван')).toBe('иванов иван');
   });

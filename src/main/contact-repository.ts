@@ -24,9 +24,19 @@ export class ContactRepository {
       return { status: 'empty' };
     }
 
+    let raw: string;
+    try {
+      raw = readFileSync(this.cacheFilePath, 'utf-8');
+    } catch {
+      // Файл не удалось прочитать (занят антивирусом, вторым процессом и т.п.) —
+      // это не значит, что кэш повреждён, поэтому в карантин его не отправляем:
+      // при следующем запуске содержимое может как ни в чём не бывало прочитаться.
+      return { status: 'corrupt' };
+    }
+
     let parsed: unknown;
     try {
-      parsed = JSON.parse(readFileSync(this.cacheFilePath, 'utf-8'));
+      parsed = JSON.parse(raw);
     } catch {
       this.quarantine();
       return { status: 'corrupt' };
@@ -60,7 +70,23 @@ export class ContactRepository {
       typeof value === 'object' &&
       value !== null &&
       (value as ContactCache).schemaVersion === CURRENT_SCHEMA_VERSION &&
-      Array.isArray((value as ContactCache).contacts)
+      Array.isArray((value as ContactCache).contacts) &&
+      (value as ContactCache).contacts.every((entry) => this.isValidContact(entry))
+    );
+  }
+
+  private isValidContact(value: unknown): value is Contact {
+    if (typeof value !== 'object' || value === null) {
+      return false;
+    }
+    const entry = value as Record<string, unknown>;
+    return (
+      typeof entry.id === 'string' &&
+      typeof entry.fullName === 'string' &&
+      typeof entry.position === 'string' &&
+      typeof entry.division === 'string' &&
+      typeof entry.department === 'string' &&
+      Array.isArray(entry.phones)
     );
   }
 

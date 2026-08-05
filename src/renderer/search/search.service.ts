@@ -89,14 +89,17 @@ export function matchTier(token: string, fieldValue: string): FieldMatchResult |
 
 type SearchableField = 'fullName' | 'position' | 'division' | 'department';
 
-const SEARCHABLE_FIELDS: SearchableField[] = ['fullName', 'position', 'division', 'department'];
-
 const FIELD_WEIGHTS: Record<SearchableField, number> = {
   fullName: 100,
   position: 10,
   division: 5,
   department: 5,
 };
+
+// Выводим список полей из FIELD_WEIGHTS, а не дублируем его отдельным массивом:
+// FIELD_WEIGHTS обязан быть исчерпывающим по типу SearchableField, поэтому поле,
+// забытое здесь, стало бы молча неучаствующим в поиске при чистой типизации.
+const SEARCHABLE_FIELDS = Object.keys(FIELD_WEIGHTS) as SearchableField[];
 
 export interface FieldMatch {
   field: SearchableField;
