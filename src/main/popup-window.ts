@@ -1,0 +1,53 @@
+import { BrowserWindow, screen } from 'electron';
+import { join } from 'path';
+import { IPC_CHANNELS } from '../shared/ipc';
+
+const PRELOAD = join(__dirname, '..', 'preload', 'preload.js');
+const RENDERER_INDEX = join(__dirname, '..', 'renderer', 'browser', 'index.html');
+
+const WIDTH = 620;
+const HEIGHT = 420;
+
+export class PopupWindow {
+  readonly browserWindow: BrowserWindow;
+
+  constructor(private readonly hideOnBlur: boolean) {
+    this.browserWindow = new BrowserWindow({
+      width: WIDTH,
+      height: HEIGHT,
+      show: false,
+      frame: false,
+      resizable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      webPreferences: { preload: PRELOAD, contextIsolation: true, nodeIntegration: false },
+    });
+
+    this.browserWindow.loadFile(RENDERER_INDEX, { hash: '/search' });
+
+    if (this.hideOnBlur) {
+      this.browserWindow.on('blur', () => this.hide());
+    }
+  }
+
+  show(): void {
+    this.centerOnActiveScreen();
+    this.browserWindow.show();
+    this.browserWindow.focus();
+    this.browserWindow.webContents.send(IPC_CHANNELS.focusAndSelect);
+  }
+
+  hide(): void {
+    if (this.browserWindow.isVisible()) {
+      this.browserWindow.hide();
+    }
+  }
+
+  private centerOnActiveScreen(): void {
+    const cursor = screen.getCursorScreenPoint();
+    const { workArea } = screen.getDisplayNearestPoint(cursor);
+    const x = Math.round(workArea.x + (workArea.width - WIDTH) / 2);
+    const y = Math.round(workArea.y + (workArea.height - HEIGHT) / 2);
+    this.browserWindow.setBounds({ x, y, width: WIDTH, height: HEIGHT });
+  }
+}

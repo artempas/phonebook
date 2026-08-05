@@ -1,15 +1,16 @@
-import { app, BrowserWindow } from 'electron';
-import { join } from 'path';
+import { app } from 'electron';
+import { PopupWindow } from './popup-window';
+import { SetupWindow } from './setup-window';
 
-const RENDERER_INDEX = join(__dirname, '..', 'renderer', 'browser', 'index.html');
+const isDev = !app.isPackaged;
 
 app.whenReady().then(() => {
-  const win = new BrowserWindow({ width: 520, height: 420, show: true });
-  win.loadFile(RENDERER_INDEX);
+  const popup = new PopupWindow(!isDev);
+  const setup = new SetupWindow();
+  setup.open('first-run');
+  void popup;
 });
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
-    app.quit();
-  }
+  // Приложение резидентное: закрытие окон не завершает его.
 });
