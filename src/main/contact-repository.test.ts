@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync, existsSync, readFileSync } from 'fs';
+import { mkdtempSync, rmSync, writeFileSync, existsSync, readFileSync, mkdirSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { ContactRepository, CURRENT_SCHEMA_VERSION } from './contact-repository';
@@ -81,5 +81,20 @@ describe('ContactRepository', () => {
     const repo = new ContactRepository(nestedPath);
     repo.save(SAMPLE_CONTACTS, 'C:\\source.xlsx');
     expect(existsSync(nestedPath)).toBe(true);
+  });
+
+  it('returns corrupt when quarantine fails (e.g., .bak is locked)', () => {
+    // Create a directory at .bak path so renameSync cannot overwrite it
+    writeFileSync(cacheFilePath, '{not json', 'utf-8');
+    mkdirSync(`${cacheFilePath}.bak`);
+    const repo = new ContactRepository(cacheFilePath);
+    // Should not throw, even though quarantine fails internally
+    expect(repo.load()).toEqual({ status: 'corrupt' });
+  });
+
+  it('does not leave .tmp file after successful save', () => {
+    const repo = new ContactRepository(cacheFilePath);
+    repo.save(SAMPLE_CONTACTS, 'C:\\source.xlsx');
+    expect(existsSync(`${cacheFilePath}.tmp`)).toBe(false);
   });
 });

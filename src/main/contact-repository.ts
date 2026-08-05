@@ -48,7 +48,11 @@ export class ContactRepository {
       contacts,
     };
     mkdirSync(dirname(this.cacheFilePath), { recursive: true });
-    writeFileSync(this.cacheFilePath, JSON.stringify(cache, null, 2), 'utf-8');
+    // Пишем через временный файл в той же директории: обрыв записи не должен
+    // оставить на месте кэша обрезанный JSON.
+    const tempPath = `${this.cacheFilePath}.tmp`;
+    writeFileSync(tempPath, JSON.stringify(cache, null, 2), 'utf-8');
+    renameSync(tempPath, this.cacheFilePath);
   }
 
   private isValidCache(value: unknown): value is ContactCache {
@@ -62,9 +66,14 @@ export class ContactRepository {
 
   private quarantine(): void {
     const bakPath = `${this.cacheFilePath}.bak`;
-    if (existsSync(bakPath)) {
-      rmSync(bakPath);
+    try {
+      if (existsSync(bakPath)) {
+        rmSync(bakPath);
+      }
+      renameSync(this.cacheFilePath, bakPath);
+    } catch {
+      // Не удалось отложить битый файл — не повод падать на старте.
+      // Кэш всё равно считается непригодным, приложение предложит переимпорт.
     }
-    renameSync(this.cacheFilePath, bakPath);
   }
 }
