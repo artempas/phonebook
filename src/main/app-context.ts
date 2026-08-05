@@ -24,11 +24,13 @@ export class AppContext {
 
   private loadedContacts: Contact[] = [];
   private listeners: ((contacts: Contact[]) => void)[] = [];
+  private readonly importer: Importer;
 
-  constructor(private readonly options: AppContextOptions) {
+  constructor(options: AppContextOptions) {
     this.repository = new ContactRepository(options.cacheFilePath);
     this.settings = new SettingsStore(options.settingsFilePath, options.setAutostart);
     this.hotkeys = new HotkeyService(options.shortcuts);
+    this.importer = options.importer;
   }
 
   get contacts(): Contact[] {
@@ -49,7 +51,7 @@ export class AppContext {
   }
 
   async runImport(sourcePath: string, importer?: Importer): Promise<ImportResult> {
-    const run = importer ?? this.options.importer;
+    const run = importer ?? this.importer;
     let imported: Contact[];
     try {
       imported = await run(sourcePath);
@@ -61,11 +63,19 @@ export class AppContext {
       return { ok: false, error: 'В файле не найдено ни одного контакта' };
     }
 
-    this.repository.save(imported, sourcePath);
-    this.loadedContacts = imported;
+    // Обе записи под одним try: метод объявлен возвращающим ImportResult, и
+    // отказ диска должен приходить вызывающему результатом, а не отклонённым
+    // промисом. Состояние в памяти меняется только после успеха обеих записей,
+    // иначе подписчики увидели бы контакты, которых нет на диске.
+    try {
+      this.repository.save(imported, sourcePath);
+      const current = this.settings.load();
+      this.settings.save({ ...current, sourcePath });
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
 
-    const current = this.settings.load();
-    this.settings.save({ ...current, sourcePath });
+    this.loadedContacts = imported;
 
     for (const listener of this.listeners) {
       listener(imported);

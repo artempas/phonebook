@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { AppContext } from './app-context';
@@ -103,5 +103,38 @@ describe('AppContext', () => {
     context.initialize();
     const result = await context.runImport(join(dir, 'missing.xlsx'));
     expect(result).toEqual({ ok: false, error: 'Файл не найден' });
+  });
+
+  it('resolves to a failure and keeps previous state when the settings write fails', async () => {
+    const seeding = makeContext();
+    seeding.initialize();
+    await seeding.runImport(join(dir, 'book.xlsx'));
+
+    // Заставляем SettingsStore.save() бросить: подкладываем директорию туда,
+    // где ожидается файл настроек.
+    const settingsFilePath = join(dir, 'settings.json');
+    rmSync(settingsFilePath, { force: true });
+    mkdirSync(settingsFilePath);
+
+    const context = new AppContext({
+      cacheFilePath: join(dir, 'contacts.json'),
+      settingsFilePath,
+      shortcuts: shortcuts(),
+      importer: async () => DEMO,
+      setAutostart: () => {},
+    });
+    context.initialize();
+    const listener = vi.fn();
+    context.onContactsChanged(listener);
+
+    const NEW: Contact[] = [
+      { id: 'b', fullName: 'Петров Пётр', position: '', division: '', department: '', phones: [] },
+    ];
+
+    await expect(context.runImport(join(dir, 'book2.xlsx'), async () => NEW)).resolves.toMatchObject(
+      { ok: false }
+    );
+    expect(context.contacts).toEqual(DEMO);
+    expect(listener).not.toHaveBeenCalled();
   });
 });
