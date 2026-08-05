@@ -1163,8 +1163,12 @@ function buildFixtureContacts(): Contact[] {
     for (const department of division.departments) {
       for (let i = 0; i < 5; i++) {
         index++;
-        const firstName = FIRST_NAMES[index % FIRST_NAMES.length];
+        // Разные делители: одинаковый index % 10 у обоих массивов дал бы
+        // всего 10 уникальных ФИО на 35 контактов, и поиск по имени возвращал
+        // бы пачки полных тёзок вместо разброса.
         const lastName = LAST_NAMES[index % LAST_NAMES.length];
+        const firstName =
+          FIRST_NAMES[Math.floor(index / LAST_NAMES.length) % FIRST_NAMES.length];
         contacts.push({
           id: `demo-${index}`,
           fullName: `${lastName} ${firstName}`,
