@@ -24,6 +24,10 @@ export class SetupWindow {
   open(mode: SetupMode): void {
     this.mode = mode;
     if (this.window) {
+      // TODO(Task 6): если рендерер читает режим только один раз при загрузке,
+      // здесь нужно ещё уведомить уже открытую страницу об изменении режима —
+      // иначе UI останется на старом режиме при повторном open() поверх
+      // показанного окна.
       this.window.focus();
       return;
     }

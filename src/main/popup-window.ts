@@ -34,13 +34,26 @@ export class PopupWindow {
     this.centerOnActiveScreen();
     this.browserWindow.show();
     this.browserWindow.focus();
-    this.browserWindow.webContents.send(IPC_CHANNELS.focusAndSelect);
+    this.sendFocusAndSelect();
   }
 
   hide(): void {
     if (this.browserWindow.isVisible()) {
       this.browserWindow.hide();
     }
+  }
+
+  private sendFocusAndSelect(): void {
+    const { webContents } = this.browserWindow;
+    // Первый вызов может прийти раньше, чем страница загрузилась: тогда
+    // сообщение потерялось бы молча и поле ввода осталось бы без фокуса.
+    if (webContents.isLoading()) {
+      webContents.once('did-finish-load', () => {
+        webContents.send(IPC_CHANNELS.focusAndSelect);
+      });
+      return;
+    }
+    webContents.send(IPC_CHANNELS.focusAndSelect);
   }
 
   private centerOnActiveScreen(): void {
