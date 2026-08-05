@@ -252,29 +252,24 @@ pnpm add @angular/core @angular/common @angular/platform-browser @angular/router
 
 ```ts
 import { Component } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet],
-  template: '<router-outlet></router-outlet>',
+  template: '<p data-testid="app-shell">Адресная книга</p>',
 })
 export class AppComponent {}
 ```
 
 - [ ] **Step 8: Создать `src/renderer/main.ts`**
 
+Роутер появляется в Task 10, когда есть куда маршрутизировать. Здесь его нет намеренно: маршрут-заглушка на сам `AppComponent`, чей шаблон — `<router-outlet>`, отрисовал бы второй `<app-root>` внутри первого.
+
 ```ts
 import { bootstrapApplication } from '@angular/platform-browser';
-import { provideRouter, withHashLocation, type Routes } from '@angular/router';
 import { AppComponent } from './app/app.component';
 
-const routes: Routes = [{ path: '**', component: AppComponent }];
-
-bootstrapApplication(AppComponent, {
-  providers: [provideRouter(routes, withHashLocation())],
-}).catch((err) => console.error(err));
+bootstrapApplication(AppComponent).catch((err) => console.error(err));
 ```
 
 - [ ] **Step 9: Создать минимальный `src/main/main.ts`**
@@ -338,7 +333,7 @@ import { test, expect, _electron as electron } from '@playwright/test';
 test('app launches and renders the Angular root', async () => {
   const app = await electron.launch({ args: ['.'] });
   const window = await app.firstWindow();
-  await expect(window.locator('app-root')).toBeAttached();
+  await expect(window.getByTestId('app-shell')).toHaveText('Адресная книга');
   await app.close();
 });
 ```
@@ -1713,6 +1708,7 @@ git commit -m "feat: add ContactStore and focus navigation logic"
 - Create: `src/renderer/app/search-panel.component.html`
 - Create: `src/renderer/app/search-panel.component.css`
 - Modify: `src/renderer/main.ts`
+- Modify: `src/renderer/app/app.component.ts`
 
 **Interfaces:**
 - Consumes: `search`, `RankedContact` (`search.service.ts`), `ContactStore`, `nextFocusIndex`, `retainFocusIndex` (Task 9), `window.phonebook` (Task 2).
@@ -2044,7 +2040,24 @@ export class HighlightComponent {
 }
 ```
 
-- [ ] **Step 4: Подключить маршрут в `src/renderer/main.ts`**
+- [ ] **Step 4: Перевести `src/renderer/app/app.component.ts` на роутер**
+
+```ts
+import { Component } from '@angular/core';
+import { RouterOutlet } from '@angular/router';
+
+@Component({
+  selector: 'app-root',
+  standalone: true,
+  imports: [RouterOutlet],
+  template: '<router-outlet></router-outlet>',
+})
+export class AppComponent {}
+```
+
+Заглушка из Task 1 (`<p data-testid="app-shell">`) уходит вместе с проверяющим её smoke-тестом: e2e-набор Task 12 покрывает то же самое содержательнее.
+
+- [ ] **Step 5: Подключить маршрут в `src/renderer/main.ts`**
 
 ```ts
 import { bootstrapApplication } from '@angular/platform-browser';
@@ -2062,7 +2075,7 @@ bootstrapApplication(AppComponent, {
 }).catch((err) => console.error(err));
 ```
 
-- [ ] **Step 5: Проверить сборку и работу вручную**
+- [ ] **Step 6: Проверить сборку и работу вручную**
 
 Run: `pnpm build`
 Expected: сборка успешна.
@@ -2070,15 +2083,15 @@ Expected: сборка успешна.
 Run: `pnpm start`
 Expected: через трей «Показать поиск» открывается панель; при пустом запросе видна вся демо-книга по алфавиту; набор фильтрует список; стрелки двигают фокус, раскрытый контакт показывает телефоны; `Escape` скрывает окно.
 
-- [ ] **Step 6: Проверить, что юнит-тесты зелёные**
+- [ ] **Step 7: Проверить, что юнит-тесты зелёные**
 
 Run: `pnpm test`
 Expected: PASS.
 
-- [ ] **Step 7: Commit**
+- [ ] **Step 8: Commit**
 
 ```bash
-git add src/renderer/app/highlight.component.ts src/renderer/app/search-panel.component.ts src/renderer/app/search-panel.component.html src/renderer/app/search-panel.component.css src/renderer/main.ts
+git add src/renderer/app/app.component.ts src/renderer/app/highlight.component.ts src/renderer/app/search-panel.component.ts src/renderer/app/search-panel.component.html src/renderer/app/search-panel.component.css src/renderer/main.ts
 git commit -m "feat: add floating search panel component"
 ```
 
