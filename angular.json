@@ -1,0 +1,29 @@
+{
+  "$schema": "./node_modules/@angular/cli/lib/config/schema.json",
+  "version": 1,
+  "projects": {
+    "renderer": {
+      "projectType": "application",
+      "root": "",
+      "sourceRoot": "src/renderer",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "outputPath": { "base": "dist/renderer" },
+            "index": "src/renderer/index.html",
+            "browser": "src/renderer/main.ts",
+            "tsConfig": "tsconfig.app.json",
+            "baseHref": "./",
+            "polyfills": ["zone.js"]
+          },
+          "configurations": {
+            "production": { "optimization": true, "sourceMap": false },
+            "development": { "optimization": false, "sourceMap": true }
+          },
+          "defaultConfiguration": "production"
+        }
+      }
+    }
+  }
+}

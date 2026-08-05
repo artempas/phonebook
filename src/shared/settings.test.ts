@@ -1,17 +1,24 @@
 import { describe, it, expect } from 'vitest';
-import { DEFAULT_SETTINGS } from './settings';
+import { defaultSettings } from './settings';
 
-describe('DEFAULT_SETTINGS', () => {
+describe('defaultSettings', () => {
   it('defaults autostart to true', () => {
-    expect(DEFAULT_SETTINGS.autostart).toBe(true);
+    expect(defaultSettings('win32').autostart).toBe(true);
   });
 
   it('defaults sourcePath to an empty string', () => {
-    expect(DEFAULT_SETTINGS.sourcePath).toBe('');
+    expect(defaultSettings('win32').sourcePath).toBe('');
   });
 
-  it('defaults hotkey to the accelerator matching the host platform', () => {
-    const expected = process.platform === 'darwin' ? 'Cmd+Shift+Space' : 'Ctrl+Shift+Space';
-    expect(DEFAULT_SETTINGS.hotkey).toBe(expected);
+  it('uses the Cmd accelerator on darwin', () => {
+    expect(defaultSettings('darwin').hotkey).toBe('Cmd+Shift+Space');
+  });
+
+  it('uses the Ctrl accelerator on win32', () => {
+    expect(defaultSettings('win32').hotkey).toBe('Ctrl+Shift+Space');
+  });
+
+  it('uses the Ctrl accelerator on linux', () => {
+    expect(defaultSettings('linux').hotkey).toBe('Ctrl+Shift+Space');
   });
 });

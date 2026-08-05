@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { SettingsStore } from './settings-store';
-import { DEFAULT_SETTINGS } from '../shared/settings';
+import { defaultSettings } from '../shared/settings';
 
 describe('SettingsStore', () => {
   let dir: string;
@@ -20,7 +20,7 @@ describe('SettingsStore', () => {
 
   it('returns defaults when no settings file exists', () => {
     const store = new SettingsStore(settingsFilePath);
-    expect(store.load()).toEqual(DEFAULT_SETTINGS);
+    expect(store.load()).toEqual(defaultSettings(process.platform));
   });
 
   it('round-trips settings through save and load', () => {
@@ -33,13 +33,13 @@ describe('SettingsStore', () => {
   it('falls back to defaults for a corrupt settings file', () => {
     writeFileSync(settingsFilePath, '{not json', 'utf-8');
     const store = new SettingsStore(settingsFilePath);
-    expect(store.load()).toEqual(DEFAULT_SETTINGS);
+    expect(store.load()).toEqual(defaultSettings(process.platform));
   });
 
   it('falls back to per-field defaults when a field has the wrong type', () => {
     writeFileSync(settingsFilePath, JSON.stringify({ hotkey: 42, autostart: 'yes' }), 'utf-8');
     const store = new SettingsStore(settingsFilePath);
-    expect(store.load()).toEqual(DEFAULT_SETTINGS);
+    expect(store.load()).toEqual(defaultSettings(process.platform));
   });
 
   it('calls the injected setAutostart callback on save with the new value', () => {

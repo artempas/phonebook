@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { dirname } from 'path';
-import { DEFAULT_SETTINGS, type Settings } from '../shared/settings';
+import { defaultSettings, type Settings } from '../shared/settings';
 
 export type AutostartSetter = (enabled: boolean) => void;
 
@@ -11,20 +11,20 @@ export class SettingsStore {
   ) {}
 
   load(): Settings {
+    const defaults = defaultSettings(process.platform);
     if (!existsSync(this.settingsFilePath)) {
-      return { ...DEFAULT_SETTINGS };
+      return { ...defaults };
     }
     try {
       const parsed = JSON.parse(readFileSync(this.settingsFilePath, 'utf-8'));
       return {
-        hotkey: typeof parsed.hotkey === 'string' ? parsed.hotkey : DEFAULT_SETTINGS.hotkey,
-        autostart:
-          typeof parsed.autostart === 'boolean' ? parsed.autostart : DEFAULT_SETTINGS.autostart,
+        hotkey: typeof parsed.hotkey === 'string' ? parsed.hotkey : defaults.hotkey,
+        autostart: typeof parsed.autostart === 'boolean' ? parsed.autostart : defaults.autostart,
         sourcePath:
-          typeof parsed.sourcePath === 'string' ? parsed.sourcePath : DEFAULT_SETTINGS.sourcePath,
+          typeof parsed.sourcePath === 'string' ? parsed.sourcePath : defaults.sourcePath,
       };
     } catch {
-      return { ...DEFAULT_SETTINGS };
+      return { ...defaults };
     }
   }
 
