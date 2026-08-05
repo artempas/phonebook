@@ -1,3 +1,5 @@
+import type { Contact } from '../../shared/contact';
+
 export function normalizeText(input: string): string {
   return input
     .toLowerCase()
@@ -83,4 +85,77 @@ export function matchTier(token: string, fieldValue: string): FieldMatchResult |
   }
 
   return null;
+}
+
+type SearchableField = 'fullName' | 'position' | 'division' | 'department';
+
+const SEARCHABLE_FIELDS: SearchableField[] = ['fullName', 'position', 'division', 'department'];
+
+const FIELD_WEIGHTS: Record<SearchableField, number> = {
+  fullName: 100,
+  position: 10,
+  division: 5,
+  department: 5,
+};
+
+export interface FieldMatch {
+  field: SearchableField;
+  start: number;
+  end: number;
+}
+
+export interface RankedContact {
+  contact: Contact;
+  score: number;
+  matches: FieldMatch[];
+}
+
+export function search(contacts: Contact[], query: string): RankedContact[] {
+  const tokens = tokenize(query);
+
+  if (tokens.length === 0) {
+    return [...contacts]
+      .sort((a, b) => a.fullName.localeCompare(b.fullName, 'ru'))
+      .map((contact) => ({ contact, score: 0, matches: [] }));
+  }
+
+  const ranked: RankedContact[] = [];
+
+  for (const contact of contacts) {
+    let totalScore = 0;
+    const matches: FieldMatch[] = [];
+    let allTokensMatched = true;
+
+    for (const token of tokens) {
+      let bestScore = 0;
+      let bestMatch: FieldMatch | null = null;
+
+      for (const field of SEARCHABLE_FIELDS) {
+        const result = matchTier(token, contact[field]);
+        if (!result) continue;
+        const score = result.tier * FIELD_WEIGHTS[field];
+        if (score > bestScore) {
+          bestScore = score;
+          bestMatch = { field, start: result.start, end: result.end };
+        }
+      }
+
+      if (!bestMatch) {
+        allTokensMatched = false;
+        break;
+      }
+
+      totalScore += bestScore;
+      matches.push(bestMatch);
+    }
+
+    if (allTokensMatched) {
+      ranked.push({ contact, score: totalScore, matches });
+    }
+  }
+
+  ranked.sort(
+    (a, b) => b.score - a.score || a.contact.fullName.localeCompare(b.contact.fullName, 'ru')
+  );
+  return ranked;
 }

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeText, tokenize, matchTier } from './search.service';
+import { normalizeText, tokenize, matchTier, search } from './search.service';
+import type { Contact } from '../../shared/contact';
 
 describe('normalizeText', () => {
   it('lowercases text', () => {
@@ -86,5 +87,91 @@ describe('matchTier', () => {
       const sliced = fieldValue.slice(result.start, result.end);
       expect(sliced).toBe('Иван');
     }
+  });
+});
+
+const CONTACTS: Contact[] = [
+  {
+    id: '1',
+    fullName: 'Иванов Иван',
+    position: 'Бухгалтер',
+    division: 'Административная дирекция',
+    department: 'Бухгалтерия',
+    phones: [],
+  },
+  {
+    id: '2',
+    fullName: 'Иванова Мария',
+    position: 'Менеджер',
+    division: 'Дирекция по продажам',
+    department: 'Отдел продаж',
+    phones: [],
+  },
+  {
+    id: '3',
+    fullName: 'Королёв Пётр',
+    position: 'Инженер',
+    division: 'Дирекция по разработке',
+    department: 'Отдел бэкенда',
+    phones: [],
+  },
+  {
+    id: '4',
+    fullName: 'Сидоров Алексей',
+    position: 'Руководитель отдела',
+    division: 'Дирекция по разработке',
+    department: 'Иванов', // department назван в честь однофамильца — проверяет вес полей
+    phones: [],
+  },
+];
+
+describe('search — order table', () => {
+  it('ranks an exact full-name word-start match above a department-name coincidence', () => {
+    const results = search(CONTACTS, 'иванов');
+    expect(results[0].contact.id).toBe('1');
+  });
+
+  it('finds a contact by surname via ё/е normalization', () => {
+    const results = search(CONTACTS, 'королев');
+    expect(results.map((r) => r.contact.id)).toEqual(['3']);
+  });
+
+  it('matches a multi-token query across different fields (AND semantics)', () => {
+    const results = search(CONTACTS, 'иванов бухг');
+    expect(results.map((r) => r.contact.id)).toEqual(['1']);
+  });
+
+  it('excludes a contact when one token matches no field', () => {
+    const results = search(CONTACTS, 'иванов космонавт');
+    expect(results).toEqual([]);
+  });
+
+  it('weighs fullName above position/division/department', () => {
+    // 'иванова' matches contact 2 fullName at tier 3 (weight fullName),
+    // while contact 4 only matches via department 'Иванов' at a lower field weight.
+    const results = search(CONTACTS, 'иванов');
+    const ids = results.map((r) => r.contact.id);
+    expect(ids.indexOf('1')).toBeLessThan(ids.indexOf('4'));
+  });
+
+  it('returns the whole book sorted by fullName on an empty query', () => {
+    const results = search(CONTACTS, '');
+    expect(results.map((r) => r.contact.fullName)).toEqual([
+      'Иванов Иван',
+      'Иванова Мария',
+      'Королёв Пётр',
+      'Сидоров Алексей',
+    ]);
+    expect(results.every((r) => r.score === 0)).toBe(true);
+  });
+
+  it('returns an empty array for a query with no matches', () => {
+    expect(search(CONTACTS, 'несуществующий')).toEqual([]);
+  });
+
+  it('exposes match positions for highlighting', () => {
+    const results = search(CONTACTS, 'иван');
+    const top = results[0];
+    expect(top.matches).toEqual([{ field: 'fullName', start: 0, end: 4 }]);
   });
 });
