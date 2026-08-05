@@ -1317,10 +1317,6 @@ import type { SetupMode } from '../shared/ipc';
 const isDev = !app.isPackaged;
 const isE2E = process.env.PHONEBOOK_E2E === '1';
 
-if (process.platform === 'win32' || process.platform === 'linux') {
-  app.setLoginItemSettings({});
-}
-
 const singleInstance = app.requestSingleInstanceLock();
 if (!singleInstance) {
   app.quit();
@@ -1338,6 +1334,12 @@ app.whenReady().then(() => {
   });
 
   const initState = context.initialize();
+
+  // Сохранённое значение автозапуска применяется на старте, а не только при
+  // сохранении настроек: иначе запись в автозагрузке, снятая извне, никогда
+  // не восстановится, а состояние на диске перестанет соответствовать системе.
+  app.setLoginItemSettings({ openAtLogin: context.settings.load().autostart });
+
   const popup = new PopupWindow(!isDev && !isE2E);
   const setup = new SetupWindow();
   let setupMode: SetupMode = initState === 'ready' ? 'settings' : 'first-run';
