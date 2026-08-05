@@ -1,0 +1,30 @@
+import { contextBridge, ipcRenderer } from 'electron';
+import { IPC_CHANNELS } from '../shared/ipc';
+import type { Contact } from '../shared/contact';
+import type { Settings } from '../shared/settings';
+import type { ImportResult, SaveResult, SetupMode } from '../shared/ipc';
+
+const api = {
+  getContacts: (): Promise<Contact[]> => ipcRenderer.invoke(IPC_CHANNELS.getContacts),
+  getSettings: (): Promise<Settings> => ipcRenderer.invoke(IPC_CHANNELS.getSettings),
+  saveSettings: (settings: Settings): Promise<SaveResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.saveSettings, settings),
+  pickSourceFile: (): Promise<ImportResult> => ipcRenderer.invoke(IPC_CHANNELS.pickSourceFile),
+  reimport: (): Promise<ImportResult> => ipcRenderer.invoke(IPC_CHANNELS.reimport),
+  tryHotkey: (accelerator: string): Promise<boolean> =>
+    ipcRenderer.invoke(IPC_CHANNELS.tryHotkey, accelerator),
+  getSetupMode: (): Promise<SetupMode> => ipcRenderer.invoke(IPC_CHANNELS.getSetupMode),
+  hide: (): void => {
+    ipcRenderer.send(IPC_CHANNELS.hide);
+  },
+  onContactsChanged: (cb: (contacts: Contact[]) => void): void => {
+    ipcRenderer.on(IPC_CHANNELS.contactsChanged, (_event, contacts: Contact[]) => cb(contacts));
+  },
+  onFocusAndSelect: (cb: () => void): void => {
+    ipcRenderer.on(IPC_CHANNELS.focusAndSelect, () => cb());
+  },
+};
+
+export type PhonebookApi = typeof api;
+
+contextBridge.exposeInMainWorld('phonebook', api);
