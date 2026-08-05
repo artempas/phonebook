@@ -1,0 +1,107 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { join } from 'path';
+import { tmpdir } from 'os';
+import { AppContext } from './app-context';
+import type { Contact } from '../shared/contact';
+import type { ShortcutApi } from './hotkey-service';
+
+const DEMO: Contact[] = [
+  { id: 'a', fullName: 'Иванов Иван', position: '', division: '', department: '', phones: [] },
+];
+
+function shortcuts(): ShortcutApi {
+  const registered = new Set<string>();
+  return {
+    register: (a) => {
+      registered.add(a);
+      return true;
+    },
+    unregister: (a) => {
+      registered.delete(a);
+    },
+    isRegistered: (a) => registered.has(a),
+  };
+}
+
+describe('AppContext', () => {
+  let dir: string;
+
+  const makeContext = (importer = async () => DEMO) =>
+    new AppContext({
+      cacheFilePath: join(dir, 'contacts.json'),
+      settingsFilePath: join(dir, 'settings.json'),
+      shortcuts: shortcuts(),
+      importer,
+      setAutostart: () => {},
+    });
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'phonebook-ctx-'));
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('reports no-cache on a clean profile', () => {
+    expect(makeContext().initialize()).toBe('no-cache');
+  });
+
+  it('reports corrupt-cache for an unparseable cache file', () => {
+    writeFileSync(join(dir, 'contacts.json'), '{not json', 'utf-8');
+    expect(makeContext().initialize()).toBe('corrupt-cache');
+  });
+
+  it('reports ready and loads contacts when the cache is valid', async () => {
+    const seeding = makeContext();
+    seeding.initialize();
+    await seeding.runImport(join(dir, 'book.xlsx'));
+
+    const context = makeContext();
+    expect(context.initialize()).toBe('ready');
+    expect(context.contacts).toEqual(DEMO);
+  });
+
+  it('persists imported contacts and updates in-memory state', async () => {
+    const context = makeContext();
+    context.initialize();
+    const result = await context.runImport(join(dir, 'book.xlsx'));
+    expect(result).toEqual({
+      ok: true,
+      fileName: 'book.xlsx',
+      sourcePath: join(dir, 'book.xlsx'),
+      contactCount: 1,
+    });
+    expect(context.contacts).toEqual(DEMO);
+    expect(context.settings.load().sourcePath).toBe(join(dir, 'book.xlsx'));
+  });
+
+  it('notifies subscribers after a successful import', async () => {
+    const context = makeContext();
+    const listener = vi.fn();
+    context.initialize();
+    context.onContactsChanged(listener);
+    await context.runImport(join(dir, 'book.xlsx'));
+    expect(listener).toHaveBeenCalledWith(DEMO);
+  });
+
+  it('treats an import that yields zero contacts as a failure and keeps the old cache', async () => {
+    const context = makeContext();
+    context.initialize();
+    await context.runImport(join(dir, 'book.xlsx'));
+
+    const emptyImport = await context.runImport(join(dir, 'empty.xlsx'), async () => []);
+    expect(emptyImport.ok).toBe(false);
+    expect(context.contacts).toEqual(DEMO);
+  });
+
+  it('returns an error result when the importer throws', async () => {
+    const context = makeContext(async () => {
+      throw new Error('Файл не найден');
+    });
+    context.initialize();
+    const result = await context.runImport(join(dir, 'missing.xlsx'));
+    expect(result).toEqual({ ok: false, error: 'Файл не найден' });
+  });
+});
