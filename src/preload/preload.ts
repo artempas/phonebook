@@ -3,8 +3,9 @@ import { IPC_CHANNELS } from '../shared/ipc';
 import type { Contact } from '../shared/contact';
 import type { Settings } from '../shared/settings';
 import type { ImportResult, SaveResult, SetupMode } from '../shared/ipc';
+import type { PhonebookApi } from '../shared/phonebook-api';
 
-const api = {
+const api: PhonebookApi = {
   getContacts: (): Promise<Contact[]> => ipcRenderer.invoke(IPC_CHANNELS.getContacts),
   getSettings: (): Promise<Settings> => ipcRenderer.invoke(IPC_CHANNELS.getSettings),
   saveSettings: (settings: Settings): Promise<SaveResult> =>
@@ -24,7 +25,5 @@ const api = {
     ipcRenderer.on(IPC_CHANNELS.focusAndSelect, () => cb());
   },
 };
-
-export type PhonebookApi = typeof api;
 
 contextBridge.exposeInMainWorld('phonebook', api);
