@@ -320,9 +320,14 @@ describe('matchTier', () => {
     expect(result).toEqual({ tier: 2, start: 1, end: 6 });
   });
 
-  it('scores tier 1 for a fuzzy match with one skipped letter', () => {
+  it('scores tier 1 for a letter skipped at the end of the word', () => {
     const result = matchTier('иванв', 'Иванов Иван');
-    expect(result).toEqual({ tier: 1, start: 0, end: 4 });
+    expect(result).toEqual({ tier: 1, start: 0, end: 6 });
+  });
+
+  it('scores tier 1 for a letter skipped in the middle of the word', () => {
+    const result = matchTier('ивнов', 'Иванов Иван');
+    expect(result).toEqual({ tier: 1, start: 0, end: 6 });
   });
 
   it('returns null when nothing matches', () => {
@@ -361,6 +366,10 @@ export interface FieldMatchResult {
   end: number;
 }
 
+// Только посимвольные замены, без схлопывания пробелов и без trim: длина
+// строки не меняется, поэтому start/end остаются валидными индексами в
+// ИСХОДНОМ значении поля — по ним UI подсвечивает совпадение. Заменить это
+// на normalizeText нельзя: он меняет длину и сдвинет подсветку.
 function fieldNormalize(value: string): string {
   return value.toLowerCase().replace(/ё/g, 'е');
 }
@@ -395,16 +404,39 @@ export function matchTier(token: string, fieldValue: string): FieldMatchResult |
   }
 
   if (normToken.length >= 2) {
-    for (let i = 0; i < normToken.length; i++) {
-      const variant = normToken.slice(0, i) + normToken.slice(i + 1);
-      if (variant.length === 0) continue;
-      const fuzzyMatch = findWordStart(normField, variant);
-      if (fuzzyMatch) {
-        return { tier: 1, start: fuzzyMatch.start, end: fuzzyMatch.end };
-      }
+    const fuzzy = findWordStartWithOneSkip(normField, normToken);
+    if (fuzzy) {
+      return { tier: 1, start: fuzzy.start, end: fuzzy.end };
     }
   }
 
+  return null;
+}
+```
+
+Пропущенная буква ищется удалением символа из **слова контакта**, а не из запроса. Удаление из запроса ловило бы пропуск только в хвосте: «иванв» находило «Иванова» лишь потому, что обрезание последней буквы даёт префикс «иван», а «ивнов» с пропуском в середине не находилось бы вовсе. Перестановки («ивнаов») по-прежнему отвергаются: они не получаются из слова удалением одного символа.
+
+`findWordStartWithOneSkip` добавляется рядом с `findWordStart`:
+
+```ts
+function findWordStartWithOneSkip(
+  normField: string,
+  needle: string
+): { start: number; end: number } | null {
+  const wordRegex = /\S+/g;
+  let match: RegExpExecArray | null;
+  while ((match = wordRegex.exec(normField))) {
+    const word = match[0];
+    for (let i = 0; i < word.length; i++) {
+      const variant = word.slice(0, i) + word.slice(i + 1);
+      if (variant.startsWith(needle)) {
+        // Совпавшая часть исходного слова на один символ длиннее запроса —
+        // пропущенная буква входит в подсветку.
+        const matchedLength = Math.min(needle.length + 1, word.length);
+        return { start: match.index, end: match.index + matchedLength };
+      }
+    }
+  }
   return null;
 }
 ```
