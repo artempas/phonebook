@@ -54,7 +54,17 @@ export class HotkeyCaptureComponent {
     }
 
     const accelerator = buildAccelerator(event);
-    const available = await window.phonebook.tryHotkey(accelerator);
+
+    let available: boolean;
+    try {
+      available = await window.phonebook.tryHotkey(accelerator);
+    } catch {
+      // globalShortcut бросает на неразобранной комбинации. Без перехвата поле
+      // навсегда осталось бы в режиме записи, без объяснения происходящего.
+      this.recording.set(false);
+      this.error.set(`Комбинация ${accelerator} не распознана`);
+      return;
+    }
     this.recording.set(false);
 
     if (!available) {
@@ -68,19 +78,36 @@ export class HotkeyCaptureComponent {
   }
 }
 
-function buildAccelerator(event: KeyboardEvent): string {
+export function buildAccelerator(event: KeyboardEvent): string {
   const parts: string[] = [];
   if (event.ctrlKey) parts.push('Ctrl');
-  if (event.metaKey) parts.push('Cmd');
+  // Meta, а не Cmd: Electron понимает Meta на всех трёх платформах, а Cmd
+  // осмыслен только на macOS и на Windows молча отбрасывается — тогда
+  // зарегистрировалась бы комбинация уже той, что показана пользователю.
+  if (event.metaKey) parts.push('Meta');
   if (event.altKey) parts.push('Alt');
   if (event.shiftKey) parts.push('Shift');
   parts.push(normalizeKey(event));
   return parts.join('+');
 }
 
+// Словарь Electron не совпадает с event.key: стрелки у него Up/Down/Left/Right.
+// Без перевода в accelerator уезжало бы ArrowUp, которое globalShortcut не
+// разбирает.
+const KEY_ALIASES: Record<string, string> = {
+  ArrowUp: 'Up',
+  ArrowDown: 'Down',
+  ArrowLeft: 'Left',
+  ArrowRight: 'Right',
+  Enter: 'Return',
+  ' ': 'Space',
+};
+
 function normalizeKey(event: KeyboardEvent): string {
   if (event.code === 'Space') return 'Space';
   if (event.code.startsWith('Key')) return event.code.slice(3);
   if (event.code.startsWith('Digit')) return event.code.slice(5);
+  const alias = KEY_ALIASES[event.key];
+  if (alias) return alias;
   return event.key.length === 1 ? event.key.toUpperCase() : event.key;
 }
