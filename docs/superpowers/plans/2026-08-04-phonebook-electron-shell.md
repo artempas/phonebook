@@ -1466,11 +1466,21 @@ import type { SetupMode } from '../shared/ipc';
 const isDev = !app.isPackaged;
 const isE2E = process.env.PHONEBOOK_E2E === '1';
 
-const singleInstance = app.requestSingleInstanceLock();
-if (!singleInstance) {
+// Заполняется внутри whenReady: обработчик second-instance регистрируется
+// раньше, чем существуют окна.
+let showSearchRef: (() => void) | null = null;
+
+// app.quit() асинхронен и НЕ отменяет событие ready: без раннего выхода второй
+// экземпляр успевал пройти весь bootstrap — открыть свои окна, тронуть те же
+// contacts.json и settings.json и попытаться занять уже занятый им же хоткей,
+// после чего сообщить пользователю, что комбинация недоступна.
+if (!app.requestSingleInstanceLock()) {
   app.quit();
+} else {
+  bootstrap();
 }
 
+function bootstrap(): void {
 app.whenReady().then(() => {
   const userData = app.getPath('userData');
 
@@ -1494,6 +1504,7 @@ app.whenReady().then(() => {
   let setupMode: SetupMode = initState === 'ready' ? 'settings' : 'first-run';
 
   const showSearch = () => popup.show();
+  showSearchRef = showSearch;
   const openSettings = (mode: SetupMode) => {
     setupMode = mode;
     setup.open(mode);
@@ -1552,7 +1563,9 @@ app.whenReady().then(() => {
 });
 
 app.on('second-instance', () => {
-  // Второй запуск лишь пробуждает уже работающий экземпляр — окно покажет хоткей или трей.
+  // Повторный запуск с ярлыка — это просьба показать приложение. Без реакции
+  // пользователь решил бы, что запуск не сработал: главного окна у нас нет.
+  showSearchRef?.();
 });
 
 app.on('window-all-closed', () => {
@@ -1562,6 +1575,7 @@ app.on('window-all-closed', () => {
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
 });
+}
 ```
 
 Неудачная регистрация хоткея — это же условие, по которому определяется Wayland: приложение остаётся рабочим через трей, а окно настроек сообщает, что комбинацию нужно назначить средствами окружения (текст добавляется в Task 11).
