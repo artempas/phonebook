@@ -1120,14 +1120,15 @@ export class AppContext {
       return { ok: false, error: 'В файле не найдено ни одного контакта' };
     }
 
-    // Обе записи под одним try: метод объявлен возвращающим ImportResult, и
-    // отказ диска должен приходить вызывающему результатом, а не отклонённым
-    // промисом. Состояние в памяти меняется только после успеха обеих записей,
-    // иначе подписчики увидели бы контакты, которых нет на диске.
+    // Настройки пишутся раньше кэша. При обратном порядке сбой записи настроек
+    // оставлял бы в кэше УЖЕ новые контакты, и следующий initialize() молча
+    // подхватил бы импорт, о провале которого пользователю сообщили. Сейчас
+    // худший исход — sourcePath новой книги при старых контактах: на перезапуске
+    // видна прежняя книга, а экран настроек предлагает переимпорт.
     try {
-      this.repository.save(imported, sourcePath);
       const current = this.settings.load();
       this.settings.save({ ...current, sourcePath });
+      this.repository.save(imported, sourcePath);
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
