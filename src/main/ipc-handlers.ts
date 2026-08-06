@@ -2,6 +2,8 @@ import { dialog, ipcMain, BrowserWindow } from 'electron';
 import { IPC_CHANNELS, type ImportResult, type SaveResult, type SetupMode } from '../shared/ipc';
 import type { Settings } from '../shared/settings';
 import type { AppContext } from './app-context';
+import type { HotkeyService } from './hotkey-service';
+import type { SettingsStore } from './settings-store';
 import type { PopupWindow } from './popup-window';
 import type { SetupWindow } from './setup-window';
 
@@ -13,6 +15,40 @@ export interface IpcDeps {
   setupMode: () => SetupMode;
 }
 
+/**
+ * Применяет новые настройки: хоткей переключается первым (проба уже прошла
+ * через tryHotkey на стороне рендерера, но переключение может отличаться от
+ * пробы), а запись на диск — вторым и под try/catch. Если диск отказывает
+ * после того, как хоткей уже переключён живьём, живая комбинация откатывается
+ * на прежнюю — иначе она разошлась бы с тем, что лежит в settings.json, и на
+ * следующем перезапуске молча вернулась бы к старой без объяснений.
+ */
+export function applySettings(
+  hotkeys: Pick<HotkeyService, 'apply' | 'release' | 'current'>,
+  store: Pick<SettingsStore, 'save'>,
+  settings: Settings,
+  onHotkeyPressed: () => void
+): SaveResult {
+  const previousHotkey = hotkeys.current;
+
+  if (!hotkeys.apply(settings.hotkey, onHotkeyPressed)) {
+    return { ok: false, error: `Не удалось назначить комбинацию ${settings.hotkey}` };
+  }
+
+  try {
+    store.save(settings);
+  } catch (error) {
+    if (previousHotkey === null) {
+      hotkeys.release();
+    } else {
+      hotkeys.apply(previousHotkey, onHotkeyPressed);
+    }
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+
+  return { ok: true };
+}
+
 export function registerIpcHandlers(deps: IpcDeps): void {
   const { context, popup, setup } = deps;
 
@@ -22,14 +58,9 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 
   ipcMain.handle(IPC_CHANNELS.getSetupMode, () => deps.setupMode());
 
-  ipcMain.handle(IPC_CHANNELS.saveSettings, (_event, settings: Settings): SaveResult => {
-    const applied = context.hotkeys.apply(settings.hotkey, deps.onHotkeyPressed);
-    if (!applied) {
-      return { ok: false, error: `Не удалось назначить комбинацию ${settings.hotkey}` };
-    }
-    context.settings.save(settings);
-    return { ok: true };
-  });
+  ipcMain.handle(IPC_CHANNELS.saveSettings, (_event, settings: Settings): SaveResult =>
+    applySettings(context.hotkeys, context.settings, settings, deps.onHotkeyPressed)
+  );
 
   ipcMain.handle(IPC_CHANNELS.tryHotkey, (_event, accelerator: string) =>
     context.hotkeys.test(accelerator)
@@ -37,15 +68,16 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 
   ipcMain.handle(IPC_CHANNELS.pickSourceFile, async (event): Promise<ImportResult> => {
     const owner = BrowserWindow.fromWebContents(event.sender);
-    const result = owner
-      ? await dialog.showOpenDialog(owner, {
-          properties: ['openFile'],
-          filters: [{ name: 'Excel', extensions: ['xlsx'] }],
-        })
-      : await dialog.showOpenDialog({
-          properties: ['openFile'],
-          filters: [{ name: 'Excel', extensions: ['xlsx'] }],
-        });
+    if (!owner) {
+      // Окно-инициатор уже закрыто: результат всё равно некому показать, а
+      // немодальный диалог нарушил бы требование модальности.
+      return { ok: false, error: 'Окно закрылось во время выбора файла' };
+    }
+
+    const result = await dialog.showOpenDialog(owner, {
+      properties: ['openFile'],
+      filters: [{ name: 'Excel', extensions: ['xlsx'] }],
+    });
 
     if (result.canceled || result.filePaths.length === 0) {
       return { ok: false, error: 'Выбор файла отменён' };
