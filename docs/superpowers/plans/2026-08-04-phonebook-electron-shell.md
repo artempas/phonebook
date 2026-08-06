@@ -470,6 +470,14 @@ Expected: PASS, 3 passed.
 Побочная польза: `const api: PhonebookApi = {...}` в preload проверяется на
 соответствие контракту, чего `typeof api` не мог по построению.
 
+Preload собирается esbuild'ом в один самодостаточный файл, а не остаётся
+результатом обычной компиляции `tsc`. По умолчанию Electron запускает preload в
+песочнице, где `require` ограничен небольшим списком модулей Electron: обычный
+`require('../shared/ipc')` там молча не срабатывает, и `window.phonebook`
+оказывается undefined во всём приложении. Собранный preload не требует ничего
+извне, поэтому песочница остаётся включённой — отключать её ради одного импорта
+значило бы понизить изоляцию всех окон навсегда ради недостающего шага сборки.
+
 - [ ] **Step 5: Написать `src/preload/preload.ts`**
 
 ```ts
@@ -1372,13 +1380,13 @@ Expected: `иконка валидна`.
 Установить утилиту копирования и обновить скрипт `build:main` в `package.json`:
 
 ```bash
-pnpm add -D cpy-cli
+pnpm add -D cpy-cli esbuild
 ```
 
 ```json
 {
   "scripts": {
-    "build:main": "tsc -p tsconfig.main.json && cpy \"src/main/assets/**\" dist/main/assets --flat"
+    "build:main": "tsc -p tsconfig.main.json && esbuild src/preload/preload.ts --bundle --platform=node --format=cjs --external:electron --outfile=dist/preload/preload.js && cpy \"src/main/assets/**\" dist/main/assets --flat"
   }
 }
 ```
@@ -1858,7 +1866,17 @@ git commit -m "feat: add ContactStore and focus navigation logic"
 - [ ] **Step 1: Написать `src/renderer/app/search-panel.component.ts`**
 
 ```ts
-import { Component, ElementRef, ViewChild, signal, computed, OnInit } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  ViewChild,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+  OnInit,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ContactStore } from './contact-store';
 import { HighlightComponent } from './highlight.component';
@@ -1878,6 +1896,7 @@ export class SearchPanelComponent implements OnInit {
   @ViewChild('queryInput') queryInput!: ElementRef<HTMLInputElement>;
   @ViewChild('resultList') resultList!: ElementRef<HTMLElement>;
 
+  private readonly injector = inject(Injector);
   private readonly store = new ContactStore(window.phonebook);
   private textSelected = false;
 
@@ -1930,7 +1949,11 @@ export class SearchPanelComponent implements OnInit {
     const next = nextFocusIndex(this.focusedIndex(), direction, this.results().length);
     this.focusedIndex.set(next);
     this.ensureRendered(next);
-    queueMicrotask(() => this.scrollFocusedIntoView());
+    // afterNextRender, а не queueMicrotask: под zone.js обход микрозадач
+    // происходит ДО тика обнаружения изменений, поэтому прокрутка смотрела бы на
+    // предыдущий кадр. Ровно на том нажатии, что переходит границу отрисованной
+    // порции, нужной строки в DOM ещё нет — и её бы не прокрутили.
+    afterNextRender(() => this.scrollFocusedIntoView(), { injector: this.injector });
   }
 
   rangesFor(result: RankedContact, field: FieldMatch['field']): FieldMatch[] {
