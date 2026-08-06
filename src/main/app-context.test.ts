@@ -136,5 +136,41 @@ describe('AppContext', () => {
     );
     expect(context.contacts).toEqual(DEMO);
     expect(listener).not.toHaveBeenCalled();
+
+    // Настройки пишутся раньше кэша, поэтому их сбой не должен успеть
+    // тронуть кэш-файл: на диске всё ещё должен лежать прежний импорт.
+    expect(context.repository.load()).toEqual({ status: 'ok', contacts: DEMO });
+  });
+
+  it('resolves to a failure and keeps previous state when the cache write fails', async () => {
+    const seeding = makeContext();
+    seeding.initialize();
+    await seeding.runImport(join(dir, 'book.xlsx'));
+
+    // ContactRepository.save() пишет во временный файл `<cacheFilePath>.tmp`
+    // перед rename, поэтому подкладываем директорию именно туда: сам
+    // кэш-файл остаётся нетронутым и валидным, а запись отказывает.
+    const cacheFilePath = join(dir, 'contacts.json');
+    mkdirSync(`${cacheFilePath}.tmp`);
+
+    const context = new AppContext({
+      cacheFilePath,
+      settingsFilePath: join(dir, 'settings.json'),
+      shortcuts: shortcuts(),
+      importer: async () => DEMO,
+      setAutostart: () => {},
+    });
+    expect(context.initialize()).toBe('ready');
+    const listener = vi.fn();
+    context.onContactsChanged(listener);
+
+    const NEW: Contact[] = [
+      { id: 'b', fullName: 'Петров Пётр', position: '', division: '', department: '', phones: [] },
+    ];
+
+    const result = await context.runImport(join(dir, 'book2.xlsx'), async () => NEW);
+    expect(result.ok).toBe(false);
+    expect(context.contacts).toEqual(DEMO);
+    expect(listener).not.toHaveBeenCalled();
   });
 });
