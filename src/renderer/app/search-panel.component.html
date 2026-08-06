@@ -1,0 +1,54 @@
+<div class="panel">
+  <input
+    #queryInput
+    data-testid="search-input"
+    class="query"
+    type="text"
+    autocomplete="off"
+    placeholder="Поиск по книге"
+    [value]="query()"
+    (input)="onQueryInput($any($event.target).value)"
+    (keydown)="onKeyDown($event)"
+  />
+
+  <div #resultList class="results" (scroll)="onListScroll($event)">
+    @for (result of visibleResults(); track result.contact.id; let i = $index) {
+      <div
+        data-testid="result-row"
+        class="row"
+        [class.focused]="i === focusedIndex()"
+        (click)="onRowClick(i)"
+      >
+        <div class="name">
+          <app-highlight [text]="result.contact.fullName" [ranges]="rangesFor(result, 'fullName')" />
+        </div>
+        <div class="position">
+          <app-highlight [text]="result.contact.position" [ranges]="rangesFor(result, 'position')" />
+        </div>
+
+        @if (i === focusedIndex()) {
+          <div class="org">
+            <app-highlight [text]="result.contact.division" [ranges]="rangesFor(result, 'division')" />
+            ·
+            <app-highlight [text]="result.contact.department" [ranges]="rangesFor(result, 'department')" />
+          </div>
+          <div data-testid="row-phones" class="phones">
+            @for (phone of result.contact.phones; track phone.number) {
+              <div class="phone"><span class="label">{{ phone.label }}</span> {{ phone.number }}</div>
+            }
+          </div>
+        } @else {
+          <div class="org-inline">
+            <app-highlight [text]="result.contact.division" [ranges]="rangesFor(result, 'division')" />
+            ·
+            <app-highlight [text]="result.contact.department" [ranges]="rangesFor(result, 'department')" />
+          </div>
+        }
+      </div>
+    }
+
+    @if (results().length === 0) {
+      <div data-testid="empty-state" class="empty">Ничего не найдено</div>
+    }
+  </div>
+</div>

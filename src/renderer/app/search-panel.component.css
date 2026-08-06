@@ -1,0 +1,68 @@
+:host {
+  display: block;
+  height: 100vh;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  font-family: system-ui, sans-serif;
+  background: #ffffff;
+  border: 1px solid #d0d0d0;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.query {
+  border: none;
+  border-bottom: 1px solid #e0e0e0;
+  padding: 14px 16px;
+  font-size: 18px;
+  outline: none;
+}
+
+.results {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.row {
+  padding: 8px 16px;
+  border-bottom: 1px solid #f0f0f0;
+  cursor: default;
+}
+
+.row.focused {
+  background: #eef4ff;
+}
+
+.name {
+  font-weight: 600;
+}
+
+.position,
+.org,
+.org-inline {
+  color: #666;
+  font-size: 13px;
+}
+
+.phones {
+  margin-top: 6px;
+}
+
+.phone {
+  font-size: 14px;
+}
+
+.label {
+  color: #888;
+  margin-right: 6px;
+}
+
+.empty {
+  padding: 24px 16px;
+  color: #888;
+  text-align: center;
+}
