@@ -1,5 +1,10 @@
-import { _electron as electron, type ElectronApplication } from '@playwright/test';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'fs';
+import {
+  test as base,
+  expect,
+  _electron as electron,
+  type ElectronApplication,
+} from '@playwright/test';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 
@@ -8,7 +13,9 @@ export interface LaunchedApp {
   userDataDir: string;
 }
 
-export async function launchApp(options: { seedCache: boolean }): Promise<LaunchedApp> {
+export type LaunchOptions = { seedCache: boolean };
+
+async function launch(options: LaunchOptions): Promise<LaunchedApp> {
   const userDataDir = mkdtempSync(join(tmpdir(), 'phonebook-e2e-'));
 
   if (options.seedCache) {
@@ -62,6 +69,67 @@ export async function launchApp(options: { seedCache: boolean }): Promise<Launch
 
   return { app, userDataDir };
 }
+
+async function closeAppSafely(app: ElectronApplication): Promise<void> {
+  try {
+    await app.close();
+  } catch {
+    // Тест мог уже упасть на середине сценария (или сам процесс — уйти сам,
+    // например через нажатие Escape в проверяемом коде): важно, чтобы
+    // неудачное закрытие здесь не превращало один сбой теста в два
+    // непонятных, а тихо завершало уборку.
+  }
+}
+
+function removeDirSafely(dir: string): void {
+  try {
+    rmSync(dir, { recursive: true, force: true });
+    return;
+  } catch (firstError) {
+    // На Windows Electron может на короткое время удерживать хендл на файлах
+    // внутри userData сразу после close() (антивирус/индексатор тоже сканирует
+    // свежесозданные файлы) — одной повторной попытки почти всегда достаточно.
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch (secondError) {
+      // Если не получилось и со второй попытки — не проглатываем: это будет
+      // видно в выводе, а не спрятано внутри "прошедшего" теста.
+      console.warn(
+        `e2e: failed to remove temp userData dir ${dir} after retry:`,
+        firstError,
+        secondError
+      );
+    }
+  }
+}
+
+interface Fixtures {
+  launchApp: (options: LaunchOptions) => Promise<LaunchedApp>;
+}
+
+// launchApp — фикстура, а не голая функция: она обязана закрыть каждое
+// запущенное приложение и удалить его временный userData-каталог, даже если
+// тест упал на середине сценария. Тело теста не обязано помнить об уборке
+// (никаких try/finally или app.close() в конце) — Playwright гарантированно
+// выполняет код после await use(...) независимо от исхода теста.
+export const test = base.extend<Fixtures>({
+  launchApp: async ({}, use) => {
+    const launched: LaunchedApp[] = [];
+
+    await use(async (options) => {
+      const result = await launch(options);
+      launched.push(result);
+      return result;
+    });
+
+    for (const { app, userDataDir } of launched) {
+      await closeAppSafely(app);
+      removeDirSafely(userDataDir);
+    }
+  },
+});
+
+export { expect };
 
 export async function showPopup(app: ElectronApplication): Promise<void> {
   await app.evaluate(() => {

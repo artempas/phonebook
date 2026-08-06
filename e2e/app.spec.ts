@@ -1,7 +1,6 @@
-import { test, expect } from '@playwright/test';
-import { launchApp, showPopup, windowByTestId, anyWindowVisible } from './fixtures';
+import { test, expect, showPopup, windowByTestId, anyWindowVisible } from './fixtures';
 
-test('opens the first-run screen when no cache exists', async () => {
+test('opens the first-run screen when no cache exists', async ({ launchApp }) => {
   const { app } = await launchApp({ seedCache: false });
   // Не app.firstWindow(): панель поиска (Task 8) создаётся скрытой раньше
   // окна настроек, поэтому "первое" окно в порядке создания — не то, что
@@ -9,19 +8,17 @@ test('opens the first-run screen when no cache exists', async () => {
   const window = await windowByTestId(app, 'setup-form');
   await expect(window.getByTestId('setup-form')).toBeVisible();
   await expect(window.getByTestId('done')).toBeDisabled();
-  await app.close();
 });
 
-test('shows no visible window on startup when a cache exists', async () => {
+test('shows no visible window on startup when a cache exists', async ({ launchApp }) => {
   const { app } = await launchApp({ seedCache: true });
   // document.visibilityState не отражает состояние скрытого BrowserWindow в
   // этой сборке Electron (см. fixtures.ts), поэтому видимость проверяется
   // через сами BrowserWindow из main-процесса.
   expect(await anyWindowVisible(app)).toBe(false);
-  await app.close();
 });
 
-test('showing the panel focuses the input and selects its text', async () => {
+test('showing the panel focuses the input and selects its text', async ({ launchApp }) => {
   const { app } = await launchApp({ seedCache: true });
   const window = await app.firstWindow();
   await showPopup(app);
@@ -33,10 +30,9 @@ test('showing the panel focuses the input and selects its text', async () => {
     return el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0);
   });
   expect(selected).toBe('иванов');
-  await app.close();
 });
 
-test('typing filters the list and focuses the first result', async () => {
+test('typing filters the list and focuses the first result', async ({ launchApp }) => {
   const { app } = await launchApp({ seedCache: true });
   const window = await app.firstWindow();
   await showPopup(app);
@@ -45,10 +41,9 @@ test('typing filters the list and focuses the first result', async () => {
   await expect(window.getByTestId('result-row')).toHaveCount(1);
   await expect(window.locator('[data-testid="highlight"]').first()).toHaveText('Королёв');
   await expect(window.locator('[data-testid="result-row"].focused')).toContainText('Королёв');
-  await app.close();
 });
 
-test('arrow keys move focus and the expanded details follow', async () => {
+test('arrow keys move focus and the expanded details follow', async ({ launchApp }) => {
   const { app } = await launchApp({ seedCache: true });
   const window = await app.firstWindow();
   await showPopup(app);
@@ -60,10 +55,9 @@ test('arrow keys move focus and the expanded details follow', async () => {
   );
   await window.getByTestId('search-input').press('ArrowUp');
   await expect(window.locator('[data-testid="result-row"].focused')).toContainText('Иванов');
-  await app.close();
 });
 
-test('escape hides the window and the query survives', async () => {
+test('escape hides the window and the query survives', async ({ launchApp }) => {
   const { app } = await launchApp({ seedCache: true });
   const window = await app.firstWindow();
   await showPopup(app);
@@ -72,10 +66,11 @@ test('escape hides the window and the query survives', async () => {
   await expect.poll(() => anyWindowVisible(app)).toBe(false);
   await showPopup(app);
   await expect(window.getByTestId('search-input')).toHaveValue('королев');
-  await app.close();
 });
 
-test('the first arrow press after showing clears the selection instead of the query', async () => {
+test('the first arrow press after showing clears the selection instead of the query', async ({
+  launchApp,
+}) => {
   const { app } = await launchApp({ seedCache: true });
   const window = await app.firstWindow();
   await showPopup(app);
@@ -87,5 +82,4 @@ test('the first arrow press after showing clears the selection instead of the qu
   // (including non-Latin scripts) goes through .pressSequentially() instead.
   await window.getByTestId('search-input').pressSequentially('в');
   await expect(window.getByTestId('search-input')).toHaveValue('ив');
-  await app.close();
 });
