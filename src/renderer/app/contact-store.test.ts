@@ -20,6 +20,25 @@ function source(initial: Contact[]): ContactSource & { fire(contacts: Contact[])
   };
 }
 
+function controllableSource(): ContactSource & {
+  fire(contacts: Contact[]): void;
+  resolveGetContacts(contacts: Contact[]): void;
+} {
+  let handler: ((contacts: Contact[]) => void) | null = null;
+  let resolveFetch: ((contacts: Contact[]) => void) | null = null;
+  return {
+    getContacts: () =>
+      new Promise<Contact[]>((resolve) => {
+        resolveFetch = resolve;
+      }),
+    onContactsChanged: (cb) => {
+      handler = cb;
+    },
+    fire: (contacts) => handler?.(contacts),
+    resolveGetContacts: (contacts) => resolveFetch?.(contacts),
+  };
+}
+
 describe('ContactStore', () => {
   it('starts empty before load', () => {
     expect(new ContactStore(source(A)).contacts).toEqual([]);
@@ -31,13 +50,28 @@ describe('ContactStore', () => {
     expect(store.contacts).toEqual(A);
   });
 
-  it('fetches contacts exactly once on repeated loads', async () => {
+  it('fetches contacts exactly once even when load is called concurrently', async () => {
     const src = source(A);
     const spy = vi.spyOn(src, 'getContacts');
     const store = new ContactStore(src);
-    await store.load();
-    await store.load();
+    await Promise.all([store.load(), store.load()]);
     expect(spy).toHaveBeenCalledOnce();
+  });
+
+  it('does not clobber a push that arrived while the initial fetch was in flight', async () => {
+    const src = controllableSource();
+    const store = new ContactStore(src);
+    const listener = vi.fn();
+    store.subscribe(listener);
+
+    const loadPromise = store.load();
+    src.fire(B); // re-import completes before the initial fetch resolves
+    src.resolveGetContacts(A); // the stale fetch resolves after the push
+    await loadPromise;
+
+    expect(store.contacts).toEqual(B);
+    expect(listener).toHaveBeenCalledOnce();
+    expect(listener).toHaveBeenCalledWith(B);
   });
 
   it('replaces contacts when the main process reports a change', async () => {
