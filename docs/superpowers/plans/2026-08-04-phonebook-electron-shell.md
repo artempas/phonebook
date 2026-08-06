@@ -1319,9 +1319,53 @@ git commit -m "feat: add IPC handlers for contacts, settings, import and hotkey 
 
 - [ ] **Step 1: Сгенерировать иконку трея**
 
+Base64 из литерала брать нельзя: выдуманная строка даёт файл с верным
+заголовком PNG и битым IDAT, `Tray` на нём падает, а `file`-подобные проверки
+рапортуют «валидный PNG», потому что смотрят только сигнатуру. Иконка
+собирается кодом и проверяется распаковкой.
+
 ```bash
-node -e "require('fs').mkdirSync('src/main/assets',{recursive:true});require('fs').writeFileSync('src/main/assets/tray-icon.png',Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAOklEQVR42mNkYPhfz0AEYBxVSFghCyMj438GBgYGRkbC1jEyMjIwMDAwMDIyMhBjHSMjIwMDAwMDAJ0eDQFcH1I5AAAAAElFTkSuQmCC','base64'))"
+node -e "
+const fs=require('fs'),zlib=require('zlib');
+const S=16, px=Buffer.alloc(S*S*4,0);
+const set=(x,y,r,g,b,a)=>{const i=(y*S+x)*4;px[i]=r;px[i+1]=g;px[i+2]=b;px[i+3]=a;};
+for(let y=1;y<15;y++)for(let x=1;x<15;x++){
+  const corner=(x<=2&&y<=2)||(x>=13&&y<=2)||(x<=2&&y>=13)||(x>=13&&y>=13);
+  if(corner) continue;
+  set(x,y,45,55,72,255);
+}
+for(let y=2;y<14;y++) set(3,y,120,144,196,255), set(4,y,120,144,196,255);
+for(const y of [4,7,10]) for(let x=6;x<12;x++) set(x,y,226,232,240,255);
+const raw=Buffer.alloc(S*(S*4+1));
+for(let y=0;y<S;y++){ raw[y*(S*4+1)]=0; px.copy(raw, y*(S*4+1)+1, y*S*4, (y+1)*S*4); }
+const idat=zlib.deflateSync(raw,{level:9});
+const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}
+const crc=buf=>{let c=0xFFFFFFFF;for(const b of buf)c=t[(c^b)&0xFF]^(c>>>8);return (c^0xFFFFFFFF)>>>0;};
+const chunk=(type,data)=>{const len=Buffer.alloc(4);len.writeUInt32BE(data.length);const td=Buffer.concat([Buffer.from(type,'ascii'),data]);const c=Buffer.alloc(4);c.writeUInt32BE(crc(td));return Buffer.concat([len,td,c]);};
+const ihdr=Buffer.alloc(13); ihdr.writeUInt32BE(S,0); ihdr.writeUInt32BE(S,4); ihdr[8]=8; ihdr[9]=6;
+fs.mkdirSync('src/main/assets',{recursive:true});
+fs.writeFileSync('src/main/assets/tray-icon.png',Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),chunk('IHDR',ihdr),chunk('IDAT',idat),chunk('IEND',Buffer.alloc(0))]));
+"
 ```
+
+- [ ] **Step 1a: Проверить, что PNG действительно читается**
+
+```bash
+node -e "
+const fs=require('fs'),zlib=require('zlib');
+const b=fs.readFileSync('src/main/assets/tray-icon.png');
+let o=8, idat=[];
+while(o<b.length){
+  const len=b.readUInt32BE(o), type=b.slice(o+4,o+8).toString('ascii');
+  if(type==='IDAT') idat.push(b.slice(o+8,o+8+len));
+  o+=12+len; if(type==='IEND') break;
+}
+if(zlib.inflateSync(Buffer.concat(idat)).length!==16*(16*4+1)) throw new Error('битый PNG');
+console.log('иконка валидна');
+"
+```
+
+Expected: `иконка валидна`.
 
 - [ ] **Step 2: Добавить копирование ассетов в сборку main**
 
