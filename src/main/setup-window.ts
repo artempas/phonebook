@@ -39,7 +39,7 @@ export class SetupWindow {
       show: true,
       resizable: false,
       title: 'Адресная книга — настройки',
-      webPreferences: { preload: PRELOAD, contextIsolation: true, nodeIntegration: false },
+      webPreferences: { preload: PRELOAD, contextIsolation: true, nodeIntegration: false, sandbox: false },
     });
 
     this.window.loadFile(RENDERER_INDEX, { hash: '/setup' });
