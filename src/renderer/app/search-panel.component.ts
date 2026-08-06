@@ -1,4 +1,14 @@
-import { Component, ElementRef, ViewChild, signal, computed, OnInit } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  ViewChild,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+  type OnInit,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ContactStore } from './contact-store';
 import { HighlightComponent } from './highlight.component';
@@ -19,6 +29,7 @@ export class SearchPanelComponent implements OnInit {
   @ViewChild('resultList') resultList!: ElementRef<HTMLElement>;
 
   private readonly store = new ContactStore(window.phonebook);
+  private readonly injector = inject(Injector);
   private textSelected = false;
 
   readonly query = signal('');
@@ -70,7 +81,12 @@ export class SearchPanelComponent implements OnInit {
     const next = nextFocusIndex(this.focusedIndex(), direction, this.results().length);
     this.focusedIndex.set(next);
     this.ensureRendered(next);
-    queueMicrotask(() => this.scrollFocusedIntoView());
+
+    // afterNextRender, а не queueMicrotask: под zone.js обход микрозадач
+    // происходит ДО тика обнаружения изменений, поэтому прокрутка смотрела бы на
+    // предыдущий кадр. Ровно на том нажатии, что переходит границу отрисованной
+    // порции, нужной строки в DOM ещё нет — и её бы не прокрутили.
+    afterNextRender(() => this.scrollFocusedIntoView(), { injector: this.injector });
   }
 
   rangesFor(result: RankedContact, field: FieldMatch['field']): FieldMatch[] {
