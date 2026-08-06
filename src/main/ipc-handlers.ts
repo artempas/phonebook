@@ -13,6 +13,7 @@ export interface IpcDeps {
   setup: SetupWindow;
   onHotkeyPressed: () => void;
   setupMode: () => SetupMode;
+  notify: (title: string, body: string) => void;
 }
 
 /**
@@ -58,9 +59,14 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 
   ipcMain.handle(IPC_CHANNELS.getSetupMode, () => deps.setupMode());
 
-  ipcMain.handle(IPC_CHANNELS.saveSettings, (_event, settings: Settings): SaveResult =>
-    applySettings(context.hotkeys, context.settings, settings, deps.onHotkeyPressed)
-  );
+  ipcMain.handle(IPC_CHANNELS.saveSettings, (_event, settings: Settings): SaveResult => {
+    const result = applySettings(context.hotkeys, context.settings, settings, deps.onHotkeyPressed);
+    if (result.ok) {
+      deps.notify('Адресная книга', `Поиск открывается по ${settings.hotkey}`);
+      setup.close();
+    }
+    return result;
+  });
 
   ipcMain.handle(IPC_CHANNELS.tryHotkey, (_event, accelerator: string) =>
     context.hotkeys.test(accelerator)

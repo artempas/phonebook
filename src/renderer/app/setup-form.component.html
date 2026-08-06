@@ -1,0 +1,40 @@
+<form data-testid="setup-form" class="setup" (submit)="$event.preventDefault(); submit()">
+  @if (mode() === 'first-run') {
+    <p class="intro">
+      Приложение живёт в трее и открывается горячей клавишей. Выберите файл с контактами и
+      назначьте комбинацию.
+    </p>
+  }
+
+  <label class="field">
+    <span class="label">Файл с контактами</span>
+    <span class="row">
+      <button data-testid="pick-file" type="button" (click)="pickFile()">Выбрать файл…</button>
+      @if (mode() === 'settings' && sourcePath()) {
+        <button data-testid="reimport" type="button" (click)="reimport()">Переимпортировать</button>
+      }
+    </span>
+    <span data-testid="file-status" class="status">{{ fileStatus() || 'Файл не выбран' }}</span>
+  </label>
+
+  <label class="field">
+    <span class="label">Горячая клавиша</span>
+    <app-hotkey-capture [value]="hotkey()" (valueChange)="onHotkeyChange($event)" />
+  </label>
+
+  <label class="field checkbox">
+    <input
+      data-testid="autostart"
+      type="checkbox"
+      [checked]="autostart()"
+      (change)="onAutostartChange($any($event.target).checked)"
+    />
+    <span>Запускать при входе в систему</span>
+  </label>
+
+  @if (error()) {
+    <div data-testid="setup-error" class="error">{{ error() }}</div>
+  }
+
+  <button data-testid="done" type="submit" class="done" [disabled]="!canSubmit()">Готово</button>
+</form>

@@ -1,0 +1,59 @@
+:host {
+  display: block;
+  font-family: system-ui, sans-serif;
+}
+
+.setup {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 20px;
+}
+
+.intro {
+  margin: 0;
+  color: #555;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field.checkbox {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.label {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+}
+
+.status {
+  color: #666;
+  font-size: 13px;
+}
+
+.error {
+  color: #c62828;
+  font-size: 13px;
+}
+
+.done {
+  align-self: flex-end;
+  padding: 8px 20px;
+}
+
+.done:disabled {
+  opacity: 0.5;
+}

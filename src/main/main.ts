@@ -103,6 +103,7 @@ function bootstrap(): void {
       setup,
       onHotkeyPressed: showSearch,
       setupMode: () => setupMode,
+      notify,
     });
 
     if (initState === 'ready') {
