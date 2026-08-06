@@ -1200,14 +1200,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 
   ipcMain.handle(IPC_CHANNELS.getSetupMode, () => deps.setupMode());
 
-  ipcMain.handle(IPC_CHANNELS.saveSettings, (_event, settings: Settings): SaveResult => {
-    const applied = context.hotkeys.apply(settings.hotkey, deps.onHotkeyPressed);
-    if (!applied) {
-      return { ok: false, error: `Не удалось назначить комбинацию ${settings.hotkey}` };
-    }
-    context.settings.save(settings);
-    return { ok: true };
-  });
+  // см. applySettings ниже
 
   ipcMain.handle(IPC_CHANNELS.tryHotkey, (_event, accelerator: string) =>
     context.hotkeys.test(accelerator)
@@ -1252,6 +1245,50 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     popup.browserWindow.webContents.send(IPC_CHANNELS.contactsChanged, contacts);
   });
 }
+```
+
+Решение о сохранении настроек вынесено из обработчика в чистую функцию: в ней
+единственная ветвящаяся логика этого файла, она тестируется с подделками без
+запуска Electron, и именно она уронила бы приложение в несогласованное
+состояние при отказе диска.
+
+```ts
+export function applySettings(
+  hotkeys: Pick<HotkeyService, 'apply' | 'release' | 'current'>,
+  store: Pick<SettingsStore, 'save'>,
+  settings: Settings,
+  onHotkeyPressed: () => void
+): SaveResult {
+  const previousHotkey = hotkeys.current;
+
+  if (!hotkeys.apply(settings.hotkey, onHotkeyPressed)) {
+    return { ok: false, error: `Не удалось назначить комбинацию ${settings.hotkey}` };
+  }
+
+  try {
+    store.save(settings);
+  } catch (error) {
+    // Хоткей уже переключён, а на диск ничего не легло. Возвращаем прежнюю
+    // комбинацию: иначе живой хоткей разошёлся бы с сохранёнными настройками и
+    // после перезапуска молча сменился обратно, без объяснений пользователю.
+    if (previousHotkey === null) {
+      hotkeys.release();
+    } else {
+      hotkeys.apply(previousHotkey, onHotkeyPressed);
+    }
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+
+  return { ok: true };
+}
+```
+
+Обработчик становится переходником:
+
+```ts
+  ipcMain.handle(IPC_CHANNELS.saveSettings, (_event, settings: Settings): SaveResult =>
+    applySettings(context.hotkeys, context.settings, settings, deps.onHotkeyPressed)
+  );
 ```
 
 Диалог выбора файла открывается модальным к своему окну — иначе он отберёт фокус и панель спрячется прямо во время выбора.
