@@ -1,0 +1,20 @@
+appId: com.example.phonebook
+productName: Адресная книга
+directories:
+  output: release
+files:
+  - dist/**/*
+  - package.json
+win:
+  target:
+    - nsis
+    - portable
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Utility
+mac:
+  target:
+    - dmg
+  category: public.app-category.productivity
