@@ -5,6 +5,12 @@ directories:
 files:
   - dist/**/*
   - package.json
+  # electron-builder сам докладывает в пакет все production-зависимости. Здесь
+  # они не нужны ни одной: main обходится встроенными модулями Node и electron,
+  # preload собран esbuild'ом в один файл, renderer собран Angular'ом. Без
+  # этого исключения в asar уезжает весь @angular со всеми локалями и картами
+  # исходников — тысячи файлов, которые приложение никогда не открывает.
+  - '!node_modules/**/*'
 win:
   target:
     - nsis
