@@ -4,7 +4,7 @@
   "description": "",
   "main": "dist/main/main.js",
   "scripts": {
-    "build:main": "tsc -p tsconfig.main.json",
+    "build:main": "tsc -p tsconfig.main.json && cpy \"src/main/assets/**\" dist/main/assets --flat",
     "build:renderer": "ng build",
     "build": "pnpm build:main && pnpm build:renderer",
     "start": "pnpm build && electron .",
@@ -23,6 +23,7 @@
     "@angular/compiler-cli": "^22.1.0",
     "@playwright/test": "^1.62.1",
     "@types/node": "^26.1.2",
+    "cpy-cli": "^7.0.0",
     "electron": "^43.3.0",
     "typescript": "~6.0.3",
     "vitest": "^4.1.10"
