@@ -20,7 +20,7 @@ export class PopupWindow {
       resizable: false,
       skipTaskbar: true,
       alwaysOnTop: true,
-      webPreferences: { preload: PRELOAD, contextIsolation: true, nodeIntegration: false, sandbox: false },
+      webPreferences: { preload: PRELOAD, contextIsolation: true, nodeIntegration: false },
     });
 
     this.browserWindow.loadFile(RENDERER_INDEX, { hash: '/search' });
