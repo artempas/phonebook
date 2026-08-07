@@ -1,6 +1,8 @@
 import { BrowserWindow, screen } from 'electron';
 import { join } from 'path';
+import { release } from 'os';
 import { IPC_CHANNELS } from '../shared/ipc';
+import { backgroundOptions } from './window-appearance';
 
 const PRELOAD = join(__dirname, '..', 'preload', 'preload.js');
 const RENDERER_INDEX = join(__dirname, '..', 'renderer', 'browser', 'index.html');
@@ -20,6 +22,7 @@ export class PopupWindow {
       resizable: false,
       skipTaskbar: true,
       alwaysOnTop: true,
+      ...backgroundOptions(process.platform, release()),
       webPreferences: { preload: PRELOAD, contextIsolation: true, nodeIntegration: false },
     });
 
