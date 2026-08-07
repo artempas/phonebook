@@ -33,14 +33,16 @@
     }
   </label>
 
-  <label class="field checkbox">
+  <label class="field switch-row">
     <input
       data-testid="autostart"
       type="checkbox"
+      class="switch-input"
       [checked]="autostart()"
       (change)="onAutostartChange($any($event.target).checked)"
     />
-    <span>Запускать при входе в систему</span>
+    <span class="switch" aria-hidden="true"></span>
+    <span class="switch-label">Запускать при входе в систему</span>
   </label>
 
   @if (error()) {

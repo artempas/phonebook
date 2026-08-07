@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output, signal } from '@angular/core';
+import { Component, EventEmitter, Input, Output, computed, signal } from '@angular/core';
 
 const MODIFIER_KEYS = new Set(['Control', 'Shift', 'Alt', 'Meta']);
 
@@ -14,20 +14,57 @@ const MODIFIER_KEYS = new Set(['Control', 'Shift', 'Alt', 'Meta']);
       (click)="startRecording()"
       (keydown)="onKeyDown($event)"
     >
-      {{ recording() ? 'Нажмите сочетание…' : (value || 'Не назначено') }}
+      @if (recording()) {
+        <span class="hint">Нажмите сочетание…</span>
+      } @else if (value) {
+        @for (key of keys(); track key) {
+          <kbd>{{ key }}</kbd>
+        }
+      } @else {
+        <span class="hint">Не назначено</span>
+      }
     </button>
     @if (error()) {
       <div class="error">{{ error() }}</div>
     }
   `,
   styles: [
-    `.capture { padding: 8px 12px; font-size: 14px; min-width: 220px; }
-     .capture.recording { border-color: #4a7dff; }
-     .error { color: #c62828; font-size: 13px; margin-top: 4px; }`,
+    `.capture {
+       display: flex;
+       align-items: center;
+       gap: 5px;
+       min-height: 33px;
+       padding: 4px 8px;
+       background: transparent;
+       border: 0.5px solid var(--border);
+       border-radius: 6px;
+       cursor: default;
+     }
+     .capture.recording { border-color: var(--accent); }
+     .hint { color: var(--text-3); font-size: 13px; padding: 0 4px; }
+     kbd {
+       background: var(--bg-focus);
+       border: 0.5px solid var(--border);
+       border-radius: 5px;
+       padding: 4px 8px;
+       font-family: ui-monospace, monospace;
+       font-size: 13px;
+       color: var(--text);
+     }
+     .error { color: #e24b4a; font-size: 13px; margin-top: 6px; }`,
   ],
 })
 export class HotkeyCaptureComponent {
-  @Input() value = '';
+  private readonly valueSignal = signal('');
+
+  @Input()
+  get value(): string {
+    return this.valueSignal();
+  }
+  set value(value: string) {
+    this.valueSignal.set(value);
+  }
+
   @Output() valueChange = new EventEmitter<string>();
   // Родитель не заглядывает внутрь этого компонента: он и так уже знает, что
   // проба провалилась (это его событие, не наше внутреннее состояние), а
@@ -37,6 +74,7 @@ export class HotkeyCaptureComponent {
 
   readonly recording = signal(false);
   readonly error = signal('');
+  readonly keys = computed(() => (this.value ? this.value.split('+') : []));
 
   startRecording(): void {
     this.recording.set(true);
