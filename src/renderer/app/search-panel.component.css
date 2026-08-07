@@ -136,3 +136,17 @@
   text-align: center;
   font-size: 13px;
 }
+
+.help-row {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  padding: 10px 16px 14px;
+  border-top: 0.5px solid var(--hairline);
+  background: var(--bg);
+}
+
+.help-item {
+  color: var(--text-3);
+  font-size: 12px;
+}
