@@ -23,11 +23,6 @@ function bootstrap(): void {
   app
     .whenReady()
     .then(() => {
-      if (!isDev && !isE2E && !app.requestSingleInstanceLock()) {
-        app.quit();
-        return;
-      }
-
       const userData = app.getPath('userData');
 
       const context = new AppContext({
@@ -184,7 +179,13 @@ function bootstrap(): void {
 // contacts.json и settings.json и попытаться занять уже занятый им же хоткей,
 // после чего сообщить пользователю, что комбинация недоступна, хотя на самом
 // деле всё в порядке.
-if (!app.requestSingleInstanceLock()) {
+//
+// В разработке и под e2e блокировка не запрашивается вовсе: забытый dev-процесс
+// иначе молча гасит следующий запуск — на этом уже спотыкались при проверке
+// собранного пакета. Проверять это внутри bootstrap() бессмысленно: туда
+// попадает только владелец блокировки, и повторный запрос в том же процессе
+// всегда успешен.
+if (!isDev && !isE2E && !app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   bootstrap();
