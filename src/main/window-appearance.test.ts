@@ -6,19 +6,22 @@ describe('backgroundOptions', () => {
     expect(backgroundOptions('win32', '10.0.22631')).toEqual({ backgroundMaterial: 'acrylic' });
   });
 
-  it('falls back to a solid colour on Windows 10', () => {
-    expect(backgroundOptions('win32', '10.0.19045')).toEqual({ backgroundColor: '#1c1c1f' });
-  });
-
   it('asks for vibrancy on macOS', () => {
     expect(backgroundOptions('darwin', '23.5.0')).toEqual({ vibrancy: 'under-window' });
   });
 
-  it('falls back to a solid colour on Linux', () => {
-    expect(backgroundOptions('linux', '6.8.0')).toEqual({ backgroundColor: '#1c1c1f' });
+  // Окно панели создаётся с transparent: true, поэтому фон целиком рисует CSS.
+  // Задавать backgroundColor здесь нельзя: он проступил бы за скруглёнными
+  // углами панели вместо прозрачности.
+  it('leaves the background to CSS on Windows 10', () => {
+    expect(backgroundOptions('win32', '10.0.19045')).toEqual({});
   });
 
-  it('falls back to a solid colour when the Windows release cannot be parsed', () => {
-    expect(backgroundOptions('win32', 'unknown')).toEqual({ backgroundColor: '#1c1c1f' });
+  it('leaves the background to CSS on Linux', () => {
+    expect(backgroundOptions('linux', '6.8.0')).toEqual({});
+  });
+
+  it('leaves the background to CSS when the Windows release cannot be parsed', () => {
+    expect(backgroundOptions('win32', 'unknown')).toEqual({});
   });
 });
