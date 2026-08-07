@@ -23,6 +23,11 @@ function bootstrap(): void {
   app
     .whenReady()
     .then(() => {
+      if (!isDev && !isE2E && !app.requestSingleInstanceLock()) {
+        app.quit();
+        return;
+      }
+
       const userData = app.getPath('userData');
 
       const context = new AppContext({
