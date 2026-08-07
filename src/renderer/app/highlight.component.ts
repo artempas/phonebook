@@ -14,10 +14,10 @@ interface Piece {
     @if (piece.hit) {
       <mark data-testid="highlight">{{ piece.text }}</mark>
     } @else {
-      {{ piece.text }}
+      <span>{{ piece.text }}</span>
     }
   }`,
-  styles: [`mark { background: var(--hl-bg); color: var(--hl-text); border-radius: 3px; padding: 0 2px; }`],
+  styles: [`mark { background: var(--hl-bg); color: var(--hl-text); border-radius: 3px; }`],
 })
 export class HighlightComponent {
   private readonly textValue = signal('');
