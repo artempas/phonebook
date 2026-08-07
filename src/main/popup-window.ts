@@ -23,7 +23,6 @@ export class PopupWindow {
       resizable: false,
       skipTaskbar: true,
       alwaysOnTop: true,
-      ...backgroundOptions(process.platform, release()),
       webPreferences: { preload: PRELOAD, contextIsolation: true, nodeIntegration: false },
     });
 
