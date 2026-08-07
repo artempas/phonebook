@@ -19,29 +19,29 @@
         [class.focused]="i === focusedIndex()"
         (click)="onRowClick(i)"
       >
-        <div class="name">
-          <app-highlight [text]="result.contact.fullName" [ranges]="rangesFor(result, 'fullName')" />
+        <div class="head">
+          <span class="name">
+            <app-highlight [text]="result.contact.fullName" [ranges]="rangesFor(result, 'fullName')" />
+          </span>
+          @if (i !== focusedIndex()) {
+            <span data-testid="row-number" class="number">{{ numberFor(result) ?? '—' }}</span>
+          }
         </div>
-        <div class="position">
-          <app-highlight [text]="result.contact.position" [ranges]="rangesFor(result, 'position')" />
+
+        <div class="meta">
+          @for (segment of segmentsFor(result); track segment.field; let last = $last) {
+            <app-highlight [text]="segment.text" [ranges]="rangesFor(result, segment.field)" />
+            @if (!last) {
+              <span class="dot">·</span>
+            }
+          }
         </div>
 
         @if (i === focusedIndex()) {
-          <div class="org">
-            <app-highlight [text]="result.contact.division" [ranges]="rangesFor(result, 'division')" />
-            ·
-            <app-highlight [text]="result.contact.department" [ranges]="rangesFor(result, 'department')" />
-          </div>
           <div data-testid="row-phones" class="phones">
             @for (phone of result.contact.phones; track phone.number) {
-              <div class="phone"><span class="label">{{ phone.label }}</span> {{ phone.number }}</div>
+              <div class="phone"><span class="label">{{ phone.label }}</span>{{ phone.number }}</div>
             }
-          </div>
-        } @else {
-          <div class="org-inline">
-            <app-highlight [text]="result.contact.division" [ranges]="rangesFor(result, 'division')" />
-            ·
-            <app-highlight [text]="result.contact.department" [ranges]="rangesFor(result, 'department')" />
           </div>
         }
       </div>

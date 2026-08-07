@@ -172,3 +172,19 @@ test('the palette variables are defined and the dark branch differs', async ({ l
   expect(dark.bg).toBe('#1c1c1f');
   expect(light.text).not.toBe(dark.text);
 });
+
+test('collapsed rows show the internal number and the focused row does not', async ({
+  launchApp,
+}) => {
+  const { app } = await launchApp({ seedCache: true });
+  await app.firstWindow();
+  await showPopup(app);
+  const window = await windowByTestId(app, 'search-input');
+
+  const focused = window.locator('[data-testid="result-row"].focused');
+  await expect(focused.locator('[data-testid="row-number"]')).toHaveCount(0);
+  await expect(focused.locator('[data-testid="row-phones"]')).toBeVisible();
+
+  const collapsed = window.locator('[data-testid="result-row"]:not(.focused)').first();
+  await expect(collapsed.locator('[data-testid="row-number"]')).toBeVisible();
+});

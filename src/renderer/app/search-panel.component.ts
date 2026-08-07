@@ -14,6 +14,7 @@ import { ContactStore } from './contact-store';
 import { HighlightComponent } from './highlight.component';
 import { nextFocusIndex, retainFocusIndex } from './focus-navigation';
 import { search, type FieldMatch, type RankedContact } from '../search/search.service';
+import { metaSegments, primaryPhone, type MetaSegment } from './contact-display';
 
 const PAGE_SIZE = 50;
 
@@ -95,6 +96,14 @@ export class SearchPanelComponent implements OnInit {
 
   rangesFor(result: RankedContact, field: FieldMatch['field']): FieldMatch[] {
     return result.matches.filter((match) => match.field === field);
+  }
+
+  segmentsFor(result: RankedContact): MetaSegment[] {
+    return metaSegments(result.contact);
+  }
+
+  numberFor(result: RankedContact): string | null {
+    return primaryPhone(result.contact);
   }
 
   onRowClick(index: number): void {
