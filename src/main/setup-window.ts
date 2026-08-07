@@ -44,6 +44,7 @@ export class SetupWindow {
       height: 420,
       show: true,
       resizable: false,
+      autoHideMenuBar: true,
       title: 'Адресная книга — настройки',
       webPreferences: { preload: PRELOAD, contextIsolation: true, nodeIntegration: false },
     });

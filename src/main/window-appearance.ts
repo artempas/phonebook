@@ -4,11 +4,6 @@ export interface BackgroundOptions {
   backgroundColor?: string;
 }
 
-// Непрозрачный запасной вариант тёмный: панель чаще открывают поверх тёмного
-// окружения, и тёмный фон на светлой системе заметен меньше, чем светлый на
-// тёмной. На системах со стеклом цвет не виден вовсе.
-const SOLID = '#1c1c1f';
-
 const WINDOWS_11_BUILD = 22000;
 
 export function backgroundOptions(platform: string, release: string): BackgroundOptions {
@@ -25,5 +20,5 @@ export function backgroundOptions(platform: string, release: string): Background
     }
   }
 
-  return { backgroundColor: SOLID };
+  return { };
 }
