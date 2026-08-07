@@ -19,6 +19,7 @@ export class PopupWindow {
       height: HEIGHT,
       show: false,
       frame: false,
+      transparent: true,
       resizable: false,
       skipTaskbar: true,
       alwaysOnTop: true,
