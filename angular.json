@@ -15,7 +15,8 @@
             "browser": "src/renderer/main.ts",
             "tsConfig": "tsconfig.app.json",
             "baseHref": "./",
-            "polyfills": ["zone.js"]
+            "polyfills": ["zone.js"],
+            "styles": ["src/renderer/styles.css"]
           },
           "configurations": {
             "production": { "optimization": true, "sourceMap": false },

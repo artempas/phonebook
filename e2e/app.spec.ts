@@ -139,3 +139,36 @@ test('the first arrow press after showing clears the selection instead of the qu
   await window.getByTestId('search-input').pressSequentially('в');
   await expect(window.getByTestId('search-input')).toHaveValue('ив');
 });
+
+test('the palette variables are defined and the dark branch differs', async ({ launchApp }) => {
+  const { app } = await launchApp({ seedCache: true });
+  // Deviation from the task brief: the brief's snippet called showPopup(app)
+  // immediately after launchApp(), but __phonebookTest (main.ts) is only
+  // assigned deep inside app.whenReady().then(...), after popup/setup window
+  // creation, tray, IPC handlers and hotkey registration — launchApp()
+  // resolving does not guarantee that has run yet. Every other scenario in
+  // this file awaits app.firstWindow() (which transitively waits for that
+  // bootstrap) before calling showPopup; without it this test fails
+  // deterministically with "Cannot read properties of undefined (reading
+  // 'showPopup')". Matching the established pattern here.
+  await app.firstWindow();
+  await showPopup(app);
+  const window = await windowByTestId(app, 'search-input');
+
+  const readVars = () => {
+    const style = getComputedStyle(document.documentElement);
+    return {
+      bg: style.getPropertyValue('--bg').trim(),
+      text: style.getPropertyValue('--text').trim(),
+    };
+  };
+
+  await window.emulateMedia({ colorScheme: 'light' });
+  const light = await window.evaluate(readVars);
+  await window.emulateMedia({ colorScheme: 'dark' });
+  const dark = await window.evaluate(readVars);
+
+  expect(light.bg).toBe('#fbfbfa');
+  expect(dark.bg).toBe('#1c1c1f');
+  expect(light.text).not.toBe(dark.text);
+});
