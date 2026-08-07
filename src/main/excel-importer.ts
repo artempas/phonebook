@@ -1,76 +1,19 @@
 import { existsSync } from 'fs';
+import { readFile } from 'fs/promises';
 import { extname } from 'path';
-import type { Contact, Phone } from '../shared/contact';
+import type { Contact } from '../shared/contact';
+import { parseContacts } from './phonebook-sheet';
+import { readWorkbook, XlsxError, type Worksheet } from './xlsx-workbook';
+import { ZipError } from './zip-archive';
 
 export class ImportError extends Error {}
 
-const DIVISIONS: { name: string; departments: string[] }[] = [
-  { name: 'Административная дирекция', departments: ['Бухгалтерия', 'Кадры'] },
-  {
-    name: 'Дирекция по разработке',
-    departments: ['Отдел бэкенда', 'Отдел фронтенда', 'QA'],
-  },
-  { name: 'Дирекция по продажам', departments: ['Отдел продаж', 'Отдел работы с клиентами'] },
-];
-
-const FIRST_NAMES = [
-  'Иван', 'Пётр', 'Сергей', 'Анна', 'Мария', 'Ольга', 'Дмитрий', 'Елена', 'Николай', 'Татьяна',
-];
-const LAST_NAMES = [
-  'Иванов', 'Петров', 'Сидоров', 'Кузнецова', 'Смирнова', 'Королёв', 'Фёдоров', 'Соколова', 'Волков', 'Морозова',
-];
-const POSITIONS = ['Менеджер', 'Руководитель отдела', 'Специалист', 'Инженер', 'Бухгалтер', 'Аналитик'];
-
-function buildPhones(index: number): Phone[] {
-  const phoneCount = index % 4;
-  const phones: Phone[] = [];
-  if (phoneCount >= 1) {
-    phones.push({ label: 'Внутренний', number: `${10 + index}-${20 + index}` });
-  }
-  if (phoneCount >= 2) {
-    phones.push({ label: 'Мобильный', number: `+7 900 ${100 + index}-${10 + index}-${20 + index}` });
-  }
-  if (phoneCount >= 3) {
-    phones.push({ label: 'Факс', number: `+7 495 ${200 + index}-${30 + index}` });
-  }
-  return phones;
-}
-
-function buildFixtureContacts(): Contact[] {
-  const contacts: Contact[] = [];
-  let index = 0;
-  for (const division of DIVISIONS) {
-    for (const department of division.departments) {
-      for (let i = 0; i < 5; i++) {
-        index++;
-        // Разные делители: одинаковый index % 10 у обоих массивов дал бы
-        // всего 10 уникальных ФИО на 35 контактов, и поиск по имени возвращал
-        // бы пачки полных тёзок вместо разброса.
-        const lastName = LAST_NAMES[index % LAST_NAMES.length];
-        const firstName =
-          FIRST_NAMES[Math.floor(index / LAST_NAMES.length) % FIRST_NAMES.length];
-        contacts.push({
-          id: `demo-${index}`,
-          fullName: `${lastName} ${firstName}`,
-          position: POSITIONS[index % POSITIONS.length],
-          division: division.name,
-          department,
-          phones: buildPhones(index),
-        });
-      }
-    }
-  }
-  contacts.push({
-    id: 'demo-edge-1',
-    fullName: 'Безымянный Тестов',
-    position: '',
-    division: '',
-    department: '',
-    phones: [],
-  });
-  return contacts;
-}
-
+/**
+ * Единственный модуль, знающий про .xlsx снаружи: читает книгу, находит в ней
+ * лист телефонного справочника и отдаёт контакты. Всё, что пошло не так,
+ * превращается в ImportError с текстом для пользователя, — вызывающая сторона
+ * показывает его в окне настроек как есть.
+ */
 export async function importContacts(path: string): Promise<Contact[]> {
   if (!existsSync(path)) {
     throw new ImportError(`Файл не найден: ${path}`);
@@ -78,5 +21,48 @@ export async function importContacts(path: string): Promise<Contact[]> {
   if (extname(path).toLowerCase() !== '.xlsx') {
     throw new ImportError(`Ожидается файл .xlsx: ${path}`);
   }
-  return buildFixtureContacts();
+
+  let content: Buffer;
+  try {
+    content = await readFile(path);
+  } catch (error) {
+    throw new ImportError(`Не удалось прочитать файл: ${describe(error)}`);
+  }
+
+  let worksheets: Worksheet[];
+  try {
+    worksheets = readWorkbook(content);
+  } catch (error) {
+    if (error instanceof ZipError || error instanceof XlsxError) {
+      throw new ImportError(`Файл не похож на книгу Excel: ${error.message}`);
+    }
+    throw new ImportError(`Не удалось разобрать книгу Excel: ${describe(error)}`);
+  }
+
+  // Справочник не обязан лежать на первом листе, поэтому просматриваются все.
+  // Лист с шапкой, но без строк, тоже считается ответом: пустой результат
+  // приведёт к понятному «не найдено ни одного контакта», а не к жалобе на
+  // отсутствие столбца ФИО, которого на самом деле нет только на других листах.
+  let firstRecognised: Contact[] | null = null;
+  for (const sheet of worksheets) {
+    const contacts = parseContacts(sheet);
+    if (contacts === null) {
+      continue;
+    }
+    if (contacts.length > 0) {
+      return contacts;
+    }
+    firstRecognised ??= contacts;
+  }
+
+  if (firstRecognised !== null) {
+    return firstRecognised;
+  }
+  throw new ImportError(
+    'В книге не найден лист телефонного справочника: нужен столбец с заголовком «Ф.И.О.»'
+  );
+}
+
+function describe(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
