@@ -1,15 +1,18 @@
 <div class="panel">
-  <input
-    #queryInput
-    data-testid="search-input"
-    class="query"
-    type="text"
-    autocomplete="off"
-    placeholder="Поиск по книге"
-    [value]="query()"
-    (input)="onQueryInput($any($event.target).value)"
-    (keydown)="onKeyDown($event)"
-  />
+  <div class="query-row">
+    <span class="query-icon" aria-hidden="true">⌕</span>
+    <input
+      #queryInput
+      data-testid="search-input"
+      class="query"
+      type="text"
+      autocomplete="off"
+      placeholder="Поиск по книге"
+      [value]="query()"
+      (input)="onQueryInput($any($event.target).value)"
+      (keydown)="onKeyDown($event)"
+    />
+  </div>
 
   <div #resultList class="results" (scroll)="onListScroll($event)">
     @for (result of visibleResults(); track result.contact.id; let i = $index) {

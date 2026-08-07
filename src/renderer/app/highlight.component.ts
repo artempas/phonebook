@@ -17,7 +17,7 @@ interface Piece {
       {{ piece.text }}
     }
   }`,
-  styles: [`mark { background: #ffe58f; color: inherit; }`],
+  styles: [`mark { background: var(--hl-bg); color: var(--hl-text); border-radius: 3px; padding: 0 2px; }`],
 })
 export class HighlightComponent {
   private readonly textValue = signal('');
