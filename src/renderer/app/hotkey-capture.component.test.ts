@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { buildAccelerator } from './hotkey-capture.component';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { buildAccelerator, HotkeyCaptureComponent } from './hotkey-capture.component';
 
 interface KeyLike {
   key: string;
@@ -56,5 +56,68 @@ describe('buildAccelerator', () => {
 
   it('uses Meta rather than Cmd for the meta modifier', () => {
     expect(buildAccelerator(event({ key: 'p', code: 'KeyP', metaKey: true }))).toBe('Meta+P');
+  });
+});
+
+function keydownEvent(init: KeyLike): KeyboardEvent {
+  return {
+    ...event(init),
+    preventDefault: () => {},
+    stopPropagation: () => {},
+  } as unknown as KeyboardEvent;
+}
+
+describe('HotkeyCaptureComponent probeFailed', () => {
+  beforeEach(() => {
+    (globalThis as Record<string, unknown>).window = globalThis;
+  });
+
+  // Важно Task Important B: родитель узнаёт о провале пробы через отдельное
+  // событие, а не заглядывая в приватный error() ребёнка — этот сигнал должен
+  // пережить следующую запись, в отличие от error().
+  it('emits probeFailed when the OS refuses the accelerator', async () => {
+    (window as unknown as { phonebook: { tryHotkey: () => Promise<boolean> } }).phonebook = {
+      tryHotkey: async () => false,
+    };
+    const component = new HotkeyCaptureComponent();
+    const emitted = vi.fn();
+    component.probeFailed.subscribe(emitted);
+    component.startRecording();
+
+    await component.onKeyDown(keydownEvent({ key: 'p', code: 'KeyP', ctrlKey: true }));
+
+    expect(emitted).toHaveBeenCalledTimes(1);
+    expect(component.error()).toContain('недоступна');
+  });
+
+  it('emits probeFailed when tryHotkey throws on an unparseable accelerator', async () => {
+    (window as unknown as { phonebook: { tryHotkey: () => Promise<boolean> } }).phonebook = {
+      tryHotkey: async () => {
+        throw new Error('not a valid accelerator');
+      },
+    };
+    const component = new HotkeyCaptureComponent();
+    const emitted = vi.fn();
+    component.probeFailed.subscribe(emitted);
+    component.startRecording();
+
+    await component.onKeyDown(keydownEvent({ key: 'p', code: 'KeyP', ctrlKey: true }));
+
+    expect(emitted).toHaveBeenCalledTimes(1);
+    expect(component.error()).toContain('не распознана');
+  });
+
+  it('does not emit probeFailed when the accelerator is accepted', async () => {
+    (window as unknown as { phonebook: { tryHotkey: () => Promise<boolean> } }).phonebook = {
+      tryHotkey: async () => true,
+    };
+    const component = new HotkeyCaptureComponent();
+    const emitted = vi.fn();
+    component.probeFailed.subscribe(emitted);
+    component.startRecording();
+
+    await component.onKeyDown(keydownEvent({ key: 'p', code: 'KeyP', ctrlKey: true }));
+
+    expect(emitted).not.toHaveBeenCalled();
   });
 });

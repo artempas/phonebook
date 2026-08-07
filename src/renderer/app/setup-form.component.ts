@@ -1,6 +1,7 @@
 import { Component, OnInit, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HotkeyCaptureComponent } from './hotkey-capture.component';
+import { canSubmitSetup } from './setup-form.logic';
 import type { SetupMode } from '../../shared/ipc';
 
 @Component({
@@ -20,8 +21,23 @@ export class SetupFormComponent implements OnInit {
   readonly sourcePath = signal('');
   readonly fileStatus = signal('');
   readonly error = signal('');
+  // Выставляется только успешным pickFile() в этом сеансе — см.
+  // setup-form.logic.ts про то, зачем это отдельно от sourcePath().
+  readonly sourcePickedThisSession = signal(false);
+  // Постоянный (не пропадающий на следующей попытке записи) флаг: проба
+  // хоткея провалилась настолько, что похоже на принципиальную недоступность
+  // globalShortcut в этом окружении (Wayland и т.п.), а не просто на занятую
+  // комбинацию.
+  readonly hotkeyUnavailable = signal(false);
 
-  readonly canSubmit = computed(() => this.sourcePath().length > 0 && this.hotkey().length > 0);
+  readonly canSubmit = computed(() =>
+    canSubmitSetup({
+      mode: this.mode(),
+      hotkey: this.hotkey(),
+      sourcePath: this.sourcePath(),
+      sourcePickedThisSession: this.sourcePickedThisSession(),
+    })
+  );
 
   async ngOnInit(): Promise<void> {
     this.mode.set(await window.phonebook.getSetupMode());
@@ -43,6 +59,7 @@ export class SetupFormComponent implements OnInit {
     }
     this.error.set('');
     this.sourcePath.set(result.sourcePath);
+    this.sourcePickedThisSession.set(true);
     this.fileStatus.set(`${result.fileName} — контактов: ${result.contactCount}`);
   }
 
@@ -58,6 +75,14 @@ export class SetupFormComponent implements OnInit {
 
   onHotkeyChange(accelerator: string): void {
     this.hotkey.set(accelerator);
+    // Успешная проба доказывает, что globalShortcut в этом окружении вообще
+    // работает — прежнее предупреждение про принципиальную недоступность
+    // (Wayland и т.п.) больше не относится к делу.
+    this.hotkeyUnavailable.set(false);
+  }
+
+  onProbeFailed(): void {
+    this.hotkeyUnavailable.set(true);
   }
 
   onAutostartChange(checked: boolean): void {
@@ -74,7 +99,11 @@ export class SetupFormComponent implements OnInit {
       this.error.set(result.error);
       return;
     }
-    window.phonebook.hide();
+    // Окно настроек закрывает main (см. ipc-handlers.ts: saveSettings вызывает
+    // setup.close() при result.ok) — это единственный владелец закрытия.
+    // Повторный hide() отсюда бил бы по уже уничтоженному webContents этого же
+    // окна и ошибочно закрывал бы окно поиска для любого нераспознанного
+    // отправителя (см. Minor G).
   }
 }
 

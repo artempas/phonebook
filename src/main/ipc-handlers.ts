@@ -12,7 +12,6 @@ export interface IpcDeps {
   popup: PopupWindow;
   setup: SetupWindow;
   onHotkeyPressed: () => void;
-  setupMode: () => SetupMode;
   notify: (title: string, body: string) => void;
 }
 
@@ -50,6 +49,30 @@ export function applySettings(
   return { ok: true };
 }
 
+/**
+ * hide — единственный IPC-канал с двумя возможными отправителями (панель
+ * поиска и окно настроек), различаемыми по BrowserWindow.fromWebContents.
+ * После успешного saveSettings main уже закрывает окно настроек сам (см.
+ * saveSettings выше); к моменту, когда рендерер того же окна успевает
+ * отправить свой собственный hide(), fromWebContents(event.sender) на уже
+ * уничтоженном webContents возвращает null — раньше это молча трактовалось
+ * как «отправитель не popup, значит settings» и закрывало окно настроек для
+ * ЛЮБОГО нераспознанного отправителя. Правильный ответ на «не знаю, кто это»
+ * — ничего не делать, а не наугад закрывать settings.
+ */
+export function handleHide(
+  senderWindow: BrowserWindow | null,
+  popup: Pick<PopupWindow, 'browserWindow' | 'hide'>,
+  setup: Pick<SetupWindow, 'browserWindow' | 'close'>
+): void {
+  if (senderWindow === popup.browserWindow) {
+    popup.hide();
+  } else if (senderWindow === setup.browserWindow) {
+    setup.close();
+  }
+  // Иначе — нераспознанный/уже закрытый отправитель: игнорируем.
+}
+
 export function registerIpcHandlers(deps: IpcDeps): void {
   const { context, popup, setup } = deps;
 
@@ -57,7 +80,10 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 
   ipcMain.handle(IPC_CHANNELS.getSettings, () => context.settings.load());
 
-  ipcMain.handle(IPC_CHANNELS.getSetupMode, () => deps.setupMode());
+  // Режим спрашивается у самого окна, а не у отдельной переменной в bootstrap:
+  // SetupWindow отказывается менять режим на уже открытом окне, и вторая копия
+  // этого состояния разошлась бы с тем, что показано на странице.
+  ipcMain.handle(IPC_CHANNELS.getSetupMode, () => setup.currentMode);
 
   ipcMain.handle(IPC_CHANNELS.saveSettings, (_event, settings: Settings): SaveResult => {
     const result = applySettings(context.hotkeys, context.settings, settings, deps.onHotkeyPressed);
@@ -100,12 +126,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
   });
 
   ipcMain.on(IPC_CHANNELS.hide, (event) => {
-    const owner = BrowserWindow.fromWebContents(event.sender);
-    if (owner === popup.browserWindow) {
-      popup.hide();
-    } else {
-      setup.close();
-    }
+    handleHide(BrowserWindow.fromWebContents(event.sender), popup, setup);
   });
 
   context.onContactsChanged((contacts) => {

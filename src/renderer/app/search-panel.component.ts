@@ -25,7 +25,11 @@ const PAGE_SIZE = 50;
   styleUrl: './search-panel.component.css',
 })
 export class SearchPanelComponent implements OnInit {
-  @ViewChild('queryInput') queryInput!: ElementRef<HTMLInputElement>;
+  // static: true — queryInput is read synchronously in ngOnInit() (via
+  // focusAndSelect()) before change detection would otherwise resolve a
+  // dynamic ViewChild; without it, focusAndSelect() could silently no-op on
+  // an unresolved view child on the very first show.
+  @ViewChild('queryInput', { static: true }) queryInput!: ElementRef<HTMLInputElement>;
   @ViewChild('resultList') resultList!: ElementRef<HTMLElement>;
 
   private readonly store = new ContactStore(window.phonebook);

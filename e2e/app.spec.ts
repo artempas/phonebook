@@ -1,4 +1,4 @@
-import { test, expect, showPopup, windowByTestId, anyWindowVisible } from './fixtures';
+import { test, expect, showPopup, pushContacts, windowByTestId, anyWindowVisible } from './fixtures';
 
 test('opens the first-run screen when no cache exists', async ({ launchApp }) => {
   const { app } = await launchApp({ seedCache: false });
@@ -66,6 +66,62 @@ test('escape hides the window and the query survives', async ({ launchApp }) => 
   await expect.poll(() => anyWindowVisible(app)).toBe(false);
   await showPopup(app);
   await expect(window.getByTestId('search-input')).toHaveValue('королев');
+});
+
+test('a contacts push from main retains focus on the same contact by id, not by position', async ({
+  launchApp,
+}) => {
+  const { app } = await launchApp({ seedCache: true });
+  const window = await app.firstWindow();
+  await showPopup(app);
+
+  // Empty query sorts alphabetically: Иванов(0), Королёв(1), Сидоров(2).
+  await expect(window.locator('[data-testid="result-row"].focused')).toContainText('Иванов');
+  await window.getByTestId('search-input').press('ArrowDown');
+  await expect(window.locator('[data-testid="result-row"].focused')).toContainText('Королёв');
+
+  // Push a changed contacts list (as a real reimport would) that includes a
+  // name sorting BEFORE Королёв alphabetically. If SearchPanelComponent wired
+  // this through rerunQuery(false) instead of rerunQuery(true) — i.e. lost
+  // retainFocusIndex — focus would silently reset to index 0 (now Абрамов)
+  // instead of following Королёв to its new index 2.
+  await pushContacts(app, [
+    {
+      id: '1',
+      fullName: 'Иванов Иван',
+      position: 'Бухгалтер',
+      division: 'Административная дирекция',
+      department: 'Бухгалтерия',
+      phones: [{ label: 'Внутренний', number: '12-46' }],
+    },
+    {
+      id: '2',
+      fullName: 'Королёв Пётр',
+      position: 'Инженер',
+      division: 'Дирекция по разработке',
+      department: 'Отдел бэкенда',
+      phones: [{ label: 'Мобильный', number: '+7 900 765-43-21' }],
+    },
+    {
+      id: '3',
+      fullName: 'Сидоров Алексей',
+      position: 'Аналитик',
+      division: 'Дирекция по продажам',
+      department: 'Отдел продаж',
+      phones: [],
+    },
+    {
+      id: '4',
+      fullName: 'Абрамов Андрей',
+      position: 'Курьер',
+      division: 'Административная дирекция',
+      department: 'Хозяйственный отдел',
+      phones: [],
+    },
+  ]);
+
+  await expect(window.getByTestId('result-row')).toHaveCount(4);
+  await expect(window.locator('[data-testid="result-row"].focused')).toContainText('Королёв');
 });
 
 test('the first arrow press after showing clears the selection instead of the query', async ({

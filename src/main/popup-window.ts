@@ -25,6 +25,12 @@ export class PopupWindow {
 
     this.browserWindow.loadFile(RENDERER_INDEX, { hash: '/search' });
 
+    // Весь контент сегодня локальный, но панель скоро будет показывать
+    // произвольные строки из пользовательского Excel-файла — оборона на
+    // будущее, а не реакция на уже случившееся.
+    this.browserWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    this.browserWindow.webContents.on('will-navigate', (event) => event.preventDefault());
+
     if (this.hideOnBlur) {
       this.browserWindow.on('blur', () => this.hide());
     }

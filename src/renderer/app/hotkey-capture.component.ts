@@ -29,6 +29,11 @@ const MODIFIER_KEYS = new Set(['Control', 'Shift', 'Alt', 'Meta']);
 export class HotkeyCaptureComponent {
   @Input() value = '';
   @Output() valueChange = new EventEmitter<string>();
+  // Родитель не заглядывает внутрь этого компонента: он и так уже знает, что
+  // проба провалилась (это его событие, не наше внутреннее состояние), а
+  // локальный error() здесь по дизайну пропадает при следующей записи —
+  // родителю нужен отдельный сигнал, переживающий это исчезновение.
+  @Output() probeFailed = new EventEmitter<void>();
 
   readonly recording = signal(false);
   readonly error = signal('');
@@ -63,12 +68,14 @@ export class HotkeyCaptureComponent {
       // навсегда осталось бы в режиме записи, без объяснения происходящего.
       this.recording.set(false);
       this.error.set(`Комбинация ${accelerator} не распознана`);
+      this.probeFailed.emit();
       return;
     }
     this.recording.set(false);
 
     if (!available) {
       this.error.set(`Комбинация ${accelerator} недоступна — она занята системой или недоступна в этом окружении`);
+      this.probeFailed.emit();
       return;
     }
 

@@ -18,7 +18,12 @@ export class HotkeyService {
     if (accelerator === this.applied) {
       return true;
     }
-    const ok = this.shortcuts.register(accelerator, () => {});
+    // globalShortcut.register бросает исключение на неразобранной комбинации
+    // (см. hotkey-capture.component.ts), а не только возвращает false.
+    // Необработанный throw здесь отклонил бы IPC-вызов tryHotkey вместо
+    // возврата false, поэтому исход "не удалось" нормализуется в обоих
+    // случаях одинаково.
+    const ok = this.safeRegister(accelerator, () => {});
     if (ok) {
       this.shortcuts.unregister(accelerator);
     }
@@ -35,19 +40,30 @@ export class HotkeyService {
       this.handler = null;
     }
 
-    if (this.shortcuts.register(accelerator, handler)) {
+    if (this.safeRegister(accelerator, handler)) {
       this.applied = accelerator;
       this.handler = handler;
       return true;
     }
 
     if (previous !== null && previousHandler !== null) {
-      if (this.shortcuts.register(previous, previousHandler)) {
+      if (this.safeRegister(previous, previousHandler)) {
         this.applied = previous;
         this.handler = previousHandler;
       }
     }
     return false;
+  }
+
+  // Оборачивает register(), которое может бросить исключение вместо возврата
+  // false на неразобранной комбинации, и превращает throw в такой же false —
+  // единственная точка, где это нужно перехватывать.
+  private safeRegister(accelerator: string, callback: () => void): boolean {
+    try {
+      return this.shortcuts.register(accelerator, callback);
+    } catch {
+      return false;
+    }
   }
 
   release(): void {

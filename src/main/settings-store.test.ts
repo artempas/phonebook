@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { SettingsStore } from './settings-store';
@@ -30,16 +30,44 @@ describe('SettingsStore', () => {
     expect(store.load()).toEqual(settings);
   });
 
-  it('falls back to defaults for a corrupt settings file', () => {
+  it('falls back to defaults and quarantines an unparseable settings file to .bak', () => {
     writeFileSync(settingsFilePath, '{not json', 'utf-8');
     const store = new SettingsStore(settingsFilePath);
     expect(store.load()).toEqual(defaultSettings(process.platform));
+    // Повреждённый файл откладывается, а не пропадает: без этого следующий
+    // save() молча перезаписал бы прежний хоткей и автозапуск дефолтами.
+    expect(existsSync(`${settingsFilePath}.bak`)).toBe(true);
+    expect(readFileSync(`${settingsFilePath}.bak`, 'utf-8')).toBe('{not json');
+    expect(existsSync(settingsFilePath)).toBe(false);
   });
 
-  it('falls back to per-field defaults when a field has the wrong type', () => {
+  it('falls back to per-field defaults when a field has the wrong type, without quarantining', () => {
     writeFileSync(settingsFilePath, JSON.stringify({ hotkey: 42, autostart: 'yes' }), 'utf-8');
     const store = new SettingsStore(settingsFilePath);
     expect(store.load()).toEqual(defaultSettings(process.platform));
+    // Файл распарсился — это не повреждение, просто неожиданная форма
+    // данных, и терять его в .bak не за что.
+    expect(existsSync(`${settingsFilePath}.bak`)).toBe(false);
+    expect(existsSync(settingsFilePath)).toBe(true);
+  });
+
+  it('falls back to defaults without throwing when a parsed settings file is not an object', () => {
+    writeFileSync(settingsFilePath, '42', 'utf-8');
+    const store = new SettingsStore(settingsFilePath);
+    expect(store.load()).toEqual(defaultSettings(process.platform));
+    expect(existsSync(`${settingsFilePath}.bak`)).toBe(false);
+  });
+
+  it('does not throw when quarantining a corrupt settings file fails', () => {
+    writeFileSync(settingsFilePath, '{not json', 'utf-8');
+    // Занимаем путь .bak директорией, чтобы renameSync не мог его перезаписать.
+    mkdirSync(`${settingsFilePath}.bak`);
+    const store = new SettingsStore(settingsFilePath);
+    expect(() => store.load()).not.toThrow();
+    expect(store.load()).toEqual(defaultSettings(process.platform));
+    // Не теряем и битый файл: сбой карантина оставляет его на месте, а не
+    // стирает.
+    expect(existsSync(settingsFilePath)).toBe(true);
   });
 
   it('calls the injected setAutostart callback on save with the new value', () => {

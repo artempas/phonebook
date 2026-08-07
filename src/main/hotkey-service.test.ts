@@ -20,6 +20,21 @@ function fakeShortcuts(options: { taken?: string[] } = {}): ShortcutApi & { regi
   };
 }
 
+function throwingShortcuts(throwOn: string): ShortcutApi {
+  return {
+    register(accelerator: string): boolean {
+      if (accelerator === throwOn) {
+        throw new Error(`Accelerator "${accelerator}" is not a valid accelerator.`);
+      }
+      return true;
+    },
+    unregister(): void {},
+    isRegistered(): boolean {
+      return false;
+    },
+  };
+}
+
 describe('HotkeyService.test', () => {
   it('returns true and leaves nothing registered for an available accelerator', () => {
     const shortcuts = fakeShortcuts();
@@ -41,6 +56,12 @@ describe('HotkeyService.test', () => {
     service.test('Ctrl+Alt+P');
     expect(shortcuts.registered.has('Ctrl+Shift+Space')).toBe(true);
     expect(service.current).toBe('Ctrl+Shift+Space');
+  });
+
+  it('returns false instead of throwing when register() throws on an unparseable accelerator', () => {
+    const service = new HotkeyService(throwingShortcuts('Meta'));
+    expect(() => service.test('Meta')).not.toThrow();
+    expect(service.test('Meta')).toBe(false);
   });
 });
 
@@ -93,6 +114,22 @@ describe('HotkeyService.apply', () => {
     const service = new HotkeyService(shortcuts);
     expect(service.apply('Ctrl+Shift+Space', () => {})).toBe(false);
     expect(service.current).toBeNull();
+  });
+
+  it('returns false instead of throwing when register() throws and there was no previous accelerator', () => {
+    const service = new HotkeyService(throwingShortcuts('Meta'));
+    expect(() => service.apply('Meta', () => {})).not.toThrow();
+    expect(service.apply('Meta', () => {})).toBe(false);
+    expect(service.current).toBeNull();
+  });
+
+  it('restores the previous accelerator when register() throws on the new one', () => {
+    const shortcuts = throwingShortcuts('Meta');
+    const service = new HotkeyService(shortcuts);
+    expect(service.apply('Ctrl+Shift+Space', () => {})).toBe(true);
+    expect(() => service.apply('Meta', () => {})).not.toThrow();
+    expect(service.apply('Meta', () => {})).toBe(false);
+    expect(service.current).toBe('Ctrl+Shift+Space');
   });
 });
 

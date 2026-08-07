@@ -1,8 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
-import { applySettings } from './ipc-handlers';
+import { applySettings, handleHide } from './ipc-handlers';
 import type { Settings } from '../shared/settings';
 import type { HotkeyService } from './hotkey-service';
 import type { SettingsStore } from './settings-store';
+import type { PopupWindow } from './popup-window';
+import type { SetupWindow } from './setup-window';
+import type { BrowserWindow } from 'electron';
 
 type FakeHotkeys = Pick<HotkeyService, 'apply' | 'release' | 'current'> & {
   current: string | null;
@@ -88,5 +91,59 @@ describe('applySettings', () => {
     expect(result).toEqual({ ok: false, error: 'disk full' });
     expect(hotkeys.released).toBe(true);
     expect(hotkeys.current).toBeNull();
+  });
+});
+
+describe('handleHide', () => {
+  const popupBrowserWindow = { name: 'popup' } as unknown as BrowserWindow;
+  const setupBrowserWindow = { name: 'setup' } as unknown as BrowserWindow;
+  const strangerWindow = { name: 'stranger' } as unknown as BrowserWindow;
+
+  function fakePopup(): { popup: Pick<PopupWindow, 'browserWindow' | 'hide'>; hide: ReturnType<typeof vi.fn> } {
+    const hide = vi.fn();
+    const popup: Pick<PopupWindow, 'browserWindow' | 'hide'> = { browserWindow: popupBrowserWindow, hide };
+    return { popup, hide };
+  }
+
+  function fakeSetup(): { setup: Pick<SetupWindow, 'browserWindow' | 'close'>; close: ReturnType<typeof vi.fn> } {
+    const close = vi.fn();
+    const setup: Pick<SetupWindow, 'browserWindow' | 'close'> = { browserWindow: setupBrowserWindow, close };
+    return { setup, close };
+  }
+
+  it('hides the popup when the sender is the popup window', () => {
+    const { popup, hide } = fakePopup();
+    const { setup, close } = fakeSetup();
+    handleHide(popupBrowserWindow, popup, setup);
+    expect(hide).toHaveBeenCalledTimes(1);
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it('closes the setup window when the sender is the setup window', () => {
+    const { popup, hide } = fakePopup();
+    const { setup, close } = fakeSetup();
+    handleHide(setupBrowserWindow, popup, setup);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(hide).not.toHaveBeenCalled();
+  });
+
+  it('ignores an unrecognised sender instead of defaulting to closing settings', () => {
+    const { popup, hide } = fakePopup();
+    const { setup, close } = fakeSetup();
+    handleHide(strangerWindow, popup, setup);
+    expect(hide).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it('ignores a null sender (BrowserWindow.fromWebContents on an already-destroyed webContents)', () => {
+    // This is exactly the setup-window double-close scenario (Minor G): main
+    // already closed the setup window on a successful save, and a stray hide()
+    // from that same now-destroyed renderer must not fall through to closing
+    // whichever window happens to be the current settings owner.
+    const { popup, hide } = fakePopup();
+    const { setup, close } = fakeSetup();
+    handleHide(null, popup, setup);
+    expect(hide).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
   });
 });

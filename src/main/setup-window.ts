@@ -33,7 +33,13 @@ export class SetupWindow {
     }
 
     this.mode = mode;
-    this.window = new BrowserWindow({
+    // Захвачено в локальную переменную, а не читается через this.window внутри
+    // колбэка 'closed': open() может успеть создать окно B раньше, чем событие
+    // 'closed' окна A долетит (см. close() ниже, где больше нет немедленного
+    // обнуления this.window). Без локальной ссылки колбэк A затирал бы ссылку
+    // на уже открытое окно B, и оно оставалось бы недостижимым для close() и
+    // window-all-closed — висящим на экране навсегда.
+    const created = new BrowserWindow({
       width: 520,
       height: 420,
       show: true,
@@ -41,15 +47,27 @@ export class SetupWindow {
       title: 'Адресная книга — настройки',
       webPreferences: { preload: PRELOAD, contextIsolation: true, nodeIntegration: false },
     });
+    this.window = created;
 
-    this.window.loadFile(RENDERER_INDEX, { hash: '/setup' });
-    this.window.on('closed', () => {
-      this.window = null;
+    created.loadFile(RENDERER_INDEX, { hash: '/setup' });
+
+    // Весь контент сегодня локальный, но панель скоро будет показывать
+    // произвольные строки из пользовательского Excel-файла — оборона на
+    // будущее, а не реакция на уже случившееся.
+    created.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    created.webContents.on('will-navigate', (event) => event.preventDefault());
+
+    created.on('closed', () => {
+      if (this.window === created) {
+        this.window = null;
+      }
     });
   }
 
   close(): void {
+    // Обнуление this.window больше не происходит здесь: только слушатель
+    // 'closed' выше — с ним связь всегда указывает на РЕАЛЬНО открытое окно,
+    // а не на то, что уже попросили закрыть.
     this.window?.close();
-    this.window = null;
   }
 }

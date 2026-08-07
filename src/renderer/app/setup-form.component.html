@@ -19,7 +19,18 @@
 
   <label class="field">
     <span class="label">Горячая клавиша</span>
-    <app-hotkey-capture [value]="hotkey()" (valueChange)="onHotkeyChange($event)" />
+    <app-hotkey-capture
+      [value]="hotkey()"
+      (valueChange)="onHotkeyChange($event)"
+      (probeFailed)="onProbeFailed()"
+    />
+    @if (hotkeyUnavailable()) {
+      <div data-testid="hotkey-unavailable" class="hotkey-unavailable">
+        Не удалось назначить комбинацию. В некоторых окружениях (например Wayland) глобальные
+        горячие клавиши недоступны приложению — назначьте вызов средствами вашей среды рабочего
+        стола.
+      </div>
+    }
   </label>
 
   <label class="field checkbox">

@@ -49,6 +49,16 @@
   font-size: 13px;
 }
 
+.hotkey-unavailable {
+  color: #8a6d00;
+  background: #fff8e1;
+  border: 1px solid #ffe082;
+  border-radius: 4px;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 .done {
   align-self: flex-end;
   padding: 8px 20px;

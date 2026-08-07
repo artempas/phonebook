@@ -137,6 +137,17 @@ export async function showPopup(app: ElectronApplication): Promise<void> {
   });
 }
 
+// Пушит контакты напрямую через тестовый крючок __phonebookTest.pushContacts
+// (main.ts, доступен только под PHONEBOOK_E2E), в обход настоящего
+// Excel-импорта — тем же каналом contactsChanged, что уходит после реального
+// реимпорта. Используется для проверки того, что ContactStore и
+// SearchPanelComponent.rerunQuery(true) сохраняют фокус по id контакта.
+export async function pushContacts(app: ElectronApplication, contacts: unknown[]): Promise<void> {
+  await app.evaluate((_electron, pushedContacts) => {
+    (globalThis as Record<string, any>).__phonebookTest.pushContacts(pushedContacts);
+  }, contacts);
+}
+
 // Т.к. окно панели поиска создаётся заранее и скрытым (main.ts, Task 8),
 // оно всегда становится первым Page в приложении — даже когда пользователь
 // в этот момент видит окно первого запуска / настроек, которое создаётся
