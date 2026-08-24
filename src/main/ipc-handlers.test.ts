@@ -97,6 +97,7 @@ describe('applySettings', () => {
 describe('handleHide', () => {
   const popupBrowserWindow = { name: 'popup' } as unknown as BrowserWindow;
   const setupBrowserWindow = { name: 'setup' } as unknown as BrowserWindow;
+  const contactBrowserWindow = { name: 'contact' } as unknown as BrowserWindow;
   const strangerWindow = { name: 'stranger' } as unknown as BrowserWindow;
 
   function fakePopup(): { popup: Pick<PopupWindow, 'browserWindow' | 'hide'>; hide: ReturnType<typeof vi.fn> } {
@@ -105,32 +106,44 @@ describe('handleHide', () => {
     return { popup, hide };
   }
 
-  function fakeSetup(): { setup: Pick<SetupWindow, 'browserWindow' | 'close'>; close: ReturnType<typeof vi.fn> } {
+  function fakeClosable(browserWindow: BrowserWindow | null): {
+    window: Pick<SetupWindow, 'browserWindow' | 'close'>;
+    close: ReturnType<typeof vi.fn>;
+  } {
     const close = vi.fn();
-    const setup: Pick<SetupWindow, 'browserWindow' | 'close'> = { browserWindow: setupBrowserWindow, close };
-    return { setup, close };
+    return { window: { browserWindow, close }, close };
   }
 
   it('hides the popup when the sender is the popup window', () => {
     const { popup, hide } = fakePopup();
-    const { setup, close } = fakeSetup();
-    handleHide(popupBrowserWindow, popup, setup);
+    const { window: setup, close } = fakeClosable(setupBrowserWindow);
+    handleHide(popupBrowserWindow, popup, [setup]);
     expect(hide).toHaveBeenCalledTimes(1);
     expect(close).not.toHaveBeenCalled();
   });
 
   it('closes the setup window when the sender is the setup window', () => {
     const { popup, hide } = fakePopup();
-    const { setup, close } = fakeSetup();
-    handleHide(setupBrowserWindow, popup, setup);
+    const { window: setup, close } = fakeClosable(setupBrowserWindow);
+    handleHide(setupBrowserWindow, popup, [setup]);
     expect(close).toHaveBeenCalledTimes(1);
+    expect(hide).not.toHaveBeenCalled();
+  });
+
+  it('closes only the window that sent hide, out of several open ones', () => {
+    const { popup, hide } = fakePopup();
+    const setup = fakeClosable(setupBrowserWindow);
+    const contact = fakeClosable(contactBrowserWindow);
+    handleHide(contactBrowserWindow, popup, [setup.window, contact.window]);
+    expect(contact.close).toHaveBeenCalledTimes(1);
+    expect(setup.close).not.toHaveBeenCalled();
     expect(hide).not.toHaveBeenCalled();
   });
 
   it('ignores an unrecognised sender instead of defaulting to closing settings', () => {
     const { popup, hide } = fakePopup();
-    const { setup, close } = fakeSetup();
-    handleHide(strangerWindow, popup, setup);
+    const { window: setup, close } = fakeClosable(setupBrowserWindow);
+    handleHide(strangerWindow, popup, [setup]);
     expect(hide).not.toHaveBeenCalled();
     expect(close).not.toHaveBeenCalled();
   });
@@ -141,9 +154,22 @@ describe('handleHide', () => {
     // from that same now-destroyed renderer must not fall through to closing
     // whichever window happens to be the current settings owner.
     const { popup, hide } = fakePopup();
-    const { setup, close } = fakeSetup();
-    handleHide(null, popup, setup);
+    const { window: setup, close } = fakeClosable(setupBrowserWindow);
+    handleHide(null, popup, [setup]);
     expect(hide).not.toHaveBeenCalled();
     expect(close).not.toHaveBeenCalled();
+  });
+
+  it('ignores a null sender even when a closable window is itself closed (browserWindow === null)', () => {
+    // Оба сравниваемых значения здесь null, и наивное сравнение совпало бы:
+    // hide() от уже уничтоженного рендерера закрыл бы «закрытое» окно, а на
+    // деле — то, что окажется следующим в списке.
+    const { popup, hide } = fakePopup();
+    const closed = fakeClosable(null);
+    const contact = fakeClosable(contactBrowserWindow);
+    handleHide(null, popup, [closed.window, contact.window]);
+    expect(closed.close).not.toHaveBeenCalled();
+    expect(contact.close).not.toHaveBeenCalled();
+    expect(hide).not.toHaveBeenCalled();
   });
 });

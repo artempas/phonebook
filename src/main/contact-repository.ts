@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'fs';
 import { dirname } from 'path';
-import type { Contact } from '../shared/contact';
+import { isContact, type Contact } from '../shared/contact';
 
 export const CURRENT_SCHEMA_VERSION = 1;
 
@@ -71,22 +71,7 @@ export class ContactRepository {
       value !== null &&
       (value as ContactCache).schemaVersion === CURRENT_SCHEMA_VERSION &&
       Array.isArray((value as ContactCache).contacts) &&
-      (value as ContactCache).contacts.every((entry) => this.isValidContact(entry))
-    );
-  }
-
-  private isValidContact(value: unknown): value is Contact {
-    if (typeof value !== 'object' || value === null) {
-      return false;
-    }
-    const entry = value as Record<string, unknown>;
-    return (
-      typeof entry.id === 'string' &&
-      typeof entry.fullName === 'string' &&
-      typeof entry.position === 'string' &&
-      typeof entry.division === 'string' &&
-      typeof entry.department === 'string' &&
-      Array.isArray(entry.phones)
+      (value as ContactCache).contacts.every((entry) => isContact(entry))
     );
   }
 

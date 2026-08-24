@@ -51,12 +51,18 @@
     }
 
     @if (results().length === 0) {
-      <div data-testid="empty-state" class="empty">Ничего не найдено</div>
+      <div data-testid="empty-state" class="empty">
+        <div>Ничего не найдено</div>
+        <button data-testid="create-contact" type="button" class="create" (click)="createContact()">
+          Создать контакт
+        </button>
+      </div>
     }
   </div>
 
   <div class="help-row">
     <span class="help-item">Esc — закрыть</span>
     <span class="help-item">↑/↓ — переход по результатам</span>
+    <span class="help-item">Ctrl+N — новый контакт</span>
   </div>
 </div>

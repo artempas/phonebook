@@ -69,6 +69,14 @@ export class SearchPanelComponent implements OnInit {
       return;
     }
 
+    // Ctrl/Cmd+N — «нужного человека в книге нет». Набранный запрос уходит в
+    // форму как заготовка Ф.И.О.: чаще всего именно его и вводили.
+    if ((event.ctrlKey || event.metaKey) && (event.key === 'n' || event.key === 'N')) {
+      event.preventDefault();
+      this.createContact();
+      return;
+    }
+
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') {
       return;
     }
@@ -108,6 +116,10 @@ export class SearchPanelComponent implements OnInit {
 
   onRowClick(index: number): void {
     this.focusedIndex.set(index);
+  }
+
+  createContact(): void {
+    window.phonebook.openContactForm(this.query());
   }
 
   onListScroll(event: Event): void {

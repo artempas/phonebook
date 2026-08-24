@@ -16,12 +16,15 @@ describe('IPC_CHANNELS', () => {
   it('covers every bridge method required by the design', () => {
     expect(Object.keys(IPC_CHANNELS).sort()).toEqual(
       [
+        'addContact',
         'contactsChanged',
         'focusAndSelect',
+        'getContactFormName',
         'getContacts',
         'getSettings',
         'getSetupMode',
         'hide',
+        'openContactForm',
         'pickSourceFile',
         'reimport',
         'saveSettings',

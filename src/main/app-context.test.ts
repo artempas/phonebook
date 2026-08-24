@@ -31,6 +31,7 @@ describe('AppContext', () => {
     new AppContext({
       cacheFilePath: join(dir, 'contacts.json'),
       settingsFilePath: join(dir, 'settings.json'),
+      manualContactsFilePath: join(dir, 'manual-contacts.json'),
       shortcuts: shortcuts(),
       importer,
       setAutostart: () => {},
@@ -119,6 +120,7 @@ describe('AppContext', () => {
     const context = new AppContext({
       cacheFilePath: join(dir, 'contacts.json'),
       settingsFilePath,
+      manualContactsFilePath: join(dir, 'manual-contacts.json'),
       shortcuts: shortcuts(),
       importer: async () => DEMO,
       setAutostart: () => {},
@@ -142,6 +144,70 @@ describe('AppContext', () => {
     expect(context.repository.load()).toEqual({ status: 'ok', contacts: DEMO });
   });
 
+  it('adds a manual contact, persists it and publishes the whole book', async () => {
+    const context = makeContext();
+    context.initialize();
+    await context.runImport(join(dir, 'book.xlsx'));
+
+    const listener = vi.fn();
+    context.onContactsChanged(listener);
+
+    const result = context.addContact({
+      fullName: '  Петров   Пётр ',
+      position: 'Слесарь',
+      division: 'Новое подразделение',
+      department: '',
+      phones: [
+        { label: '', number: ' 12-34 ' },
+        { label: 'Мобильный', number: '' },
+      ],
+    });
+
+    expect(result.ok).toBe(true);
+    const added = result.ok ? result.contact : null;
+    expect(added).toMatchObject({
+      fullName: 'Петров Пётр',
+      position: 'Слесарь',
+      division: 'Новое подразделение',
+      department: '',
+      // Номер без подписи получает подпись по умолчанию, строка без номера
+      // выброшена как незаполненная.
+      phones: [{ label: 'Телефон', number: '12-34' }],
+    });
+    expect(context.contacts).toEqual([...DEMO, added]);
+    expect(listener).toHaveBeenCalledWith([...DEMO, added]);
+  });
+
+  it('rejects a contact without a name and writes nothing', () => {
+    const context = makeContext();
+    context.initialize();
+    const result = context.addContact({ fullName: '   ', phones: [] });
+    expect(result).toEqual({ ok: false, error: 'Укажите Ф.И.О.' });
+    expect(context.contacts).toEqual([]);
+    expect(context.manual.load()).toEqual([]);
+  });
+
+  it('keeps manual contacts across a reimport that replaces the whole book', async () => {
+    const context = makeContext();
+    context.initialize();
+    await context.runImport(join(dir, 'book.xlsx'));
+    const added = context.addContact({ fullName: 'Петров Пётр', phones: [] });
+
+    const NEW: Contact[] = [
+      { id: 'c', fullName: 'Сидоров', position: '', division: '', department: '', phones: [] },
+    ];
+    await context.runImport(join(dir, 'book2.xlsx'), async () => NEW);
+
+    const manual = added.ok ? added.contact : null;
+    expect(context.contacts).toEqual([...NEW, manual]);
+
+    // И после перезапуска: созданный вручную контакт лежит в своём файле, а не
+    // в кэше книги, который переимпорт переписал целиком.
+    const restarted = makeContext();
+    restarted.initialize();
+    expect(restarted.contacts).toEqual([...NEW, manual]);
+  });
+
   it('resolves to a failure and keeps previous state when the cache write fails', async () => {
     const seeding = makeContext();
     seeding.initialize();
@@ -156,6 +222,7 @@ describe('AppContext', () => {
     const context = new AppContext({
       cacheFilePath,
       settingsFilePath: join(dir, 'settings.json'),
+      manualContactsFilePath: join(dir, 'manual-contacts.json'),
       shortcuts: shortcuts(),
       importer: async () => DEMO,
       setAutostart: () => {},

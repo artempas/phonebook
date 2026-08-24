@@ -1,0 +1,117 @@
+:host {
+  display: block;
+  background: var(--bg);
+  min-height: 100vh;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 100vh;
+  padding: 20px;
+  color: var(--text);
+}
+
+/* Растёт и прокручивается только середина формы: кнопки сохранения остаются на
+   виду, сколько бы телефонов ни добавили. */
+.fields {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rail) transparent;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.label {
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+input {
+  padding: 7px 9px;
+  background: transparent;
+  border: 0.5px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+input:focus {
+  border-color: var(--accent);
+}
+
+input::placeholder {
+  color: var(--text-3);
+}
+
+.phone-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.phone-label {
+  flex: 0 0 40%;
+}
+
+.phone-number {
+  flex: 1;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+button {
+  background: transparent;
+  border: 0.5px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  padding: 7px 14px;
+}
+
+.icon {
+  flex: 0 0 auto;
+  padding: 6px 9px;
+  color: var(--text-3);
+}
+
+.add-phone {
+  align-self: flex-start;
+  padding: 5px 10px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.error {
+  color: #e24b4a;
+  font-size: 13px;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.save {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+  padding: 8px 20px;
+}
+
+.save:disabled {
+  opacity: 0.45;
+}

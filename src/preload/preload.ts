@@ -1,8 +1,8 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC_CHANNELS } from '../shared/ipc';
-import type { Contact } from '../shared/contact';
+import type { Contact, ContactDraft } from '../shared/contact';
 import type { Settings } from '../shared/settings';
-import type { ImportResult, SaveResult, SetupMode } from '../shared/ipc';
+import type { AddContactResult, ImportResult, SaveResult, SetupMode } from '../shared/ipc';
 import type { PhonebookApi } from '../shared/phonebook-api';
 
 const api: PhonebookApi = {
@@ -15,6 +15,12 @@ const api: PhonebookApi = {
   tryHotkey: (accelerator: string): Promise<boolean> =>
     ipcRenderer.invoke(IPC_CHANNELS.tryHotkey, accelerator),
   getSetupMode: (): Promise<SetupMode> => ipcRenderer.invoke(IPC_CHANNELS.getSetupMode),
+  openContactForm: (fullName: string): void => {
+    ipcRenderer.send(IPC_CHANNELS.openContactForm, fullName);
+  },
+  getContactFormName: (): Promise<string> => ipcRenderer.invoke(IPC_CHANNELS.getContactFormName),
+  addContact: (draft: ContactDraft): Promise<AddContactResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.addContact, draft),
   hide: (): void => {
     ipcRenderer.send(IPC_CHANNELS.hide);
   },

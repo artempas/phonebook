@@ -1,7 +1,13 @@
 import { dialog, ipcMain, BrowserWindow } from 'electron';
-import { IPC_CHANNELS, type ImportResult, type SaveResult, type SetupMode } from '../shared/ipc';
+import {
+  IPC_CHANNELS,
+  type AddContactResult,
+  type ImportResult,
+  type SaveResult,
+} from '../shared/ipc';
 import type { Settings } from '../shared/settings';
 import type { AppContext } from './app-context';
+import type { ContactWindow } from './contact-window';
 import type { HotkeyService } from './hotkey-service';
 import type { SettingsStore } from './settings-store';
 import type { PopupWindow } from './popup-window';
@@ -11,6 +17,7 @@ export interface IpcDeps {
   context: AppContext;
   popup: PopupWindow;
   setup: SetupWindow;
+  contactForm: ContactWindow;
   onHotkeyPressed: () => void;
   notify: (title: string, body: string) => void;
 }
@@ -49,32 +56,46 @@ export function applySettings(
   return { ok: true };
 }
 
+/** Окно, которое hide() закрывает целиком, а не просто скрывает. */
+type Closable = Pick<SetupWindow, 'browserWindow' | 'close'>;
+
 /**
- * hide — единственный IPC-канал с двумя возможными отправителями (панель
- * поиска и окно настроек), различаемыми по BrowserWindow.fromWebContents.
- * После успешного saveSettings main уже закрывает окно настроек сам (см.
- * saveSettings выше); к моменту, когда рендерер того же окна успевает
- * отправить свой собственный hide(), fromWebContents(event.sender) на уже
- * уничтоженном webContents возвращает null — раньше это молча трактовалось
- * как «отправитель не popup, значит settings» и закрывало окно настроек для
- * ЛЮБОГО нераспознанного отправителя. Правильный ответ на «не знаю, кто это»
- * — ничего не делать, а не наугад закрывать settings.
+ * hide — единственный IPC-канал с несколькими возможными отправителями (панель
+ * поиска, окно настроек, окно нового контакта), различаемыми по
+ * BrowserWindow.fromWebContents. После успешного saveSettings main уже
+ * закрывает окно настроек сам (см. saveSettings выше); к моменту, когда
+ * рендерер того же окна успевает отправить свой собственный hide(),
+ * fromWebContents(event.sender) на уже уничтоженном webContents возвращает
+ * null — раньше это молча трактовалось как «отправитель не popup, значит
+ * settings» и закрывало окно настроек для ЛЮБОГО нераспознанного отправителя.
+ * Правильный ответ на «не знаю, кто это» — ничего не делать, а не наугад
+ * закрывать чужое окно.
  */
 export function handleHide(
   senderWindow: BrowserWindow | null,
   popup: Pick<PopupWindow, 'browserWindow' | 'hide'>,
-  setup: Pick<SetupWindow, 'browserWindow' | 'close'>
+  closables: Closable[]
 ): void {
   if (senderWindow === popup.browserWindow) {
     popup.hide();
-  } else if (senderWindow === setup.browserWindow) {
-    setup.close();
+    return;
   }
-  // Иначе — нераспознанный/уже закрытый отправитель: игнорируем.
+  // Уже закрытое окно даёт browserWindow === null; сравнение с null-отправителем
+  // совпало бы на нём ложно, поэтому такой отправитель отсеивается заранее.
+  if (senderWindow === null) {
+    return;
+  }
+  for (const closable of closables) {
+    if (senderWindow === closable.browserWindow) {
+      closable.close();
+      return;
+    }
+  }
+  // Иначе — нераспознанный отправитель: игнорируем.
 }
 
 export function registerIpcHandlers(deps: IpcDeps): void {
-  const { context, popup, setup } = deps;
+  const { context, popup, setup, contactForm } = deps;
 
   ipcMain.handle(IPC_CHANNELS.getContacts, () => context.contacts);
 
@@ -125,8 +146,27 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     return context.runImport(sourcePath);
   });
 
+  ipcMain.on(IPC_CHANNELS.openContactForm, (_event, fullName: unknown) => {
+    // Панель поиска передаёт свой текущий запрос: чаще всего контакт заводят
+    // ровно после того, как его не нашли, и набранное имя не должно пропасть.
+    contactForm.open(typeof fullName === 'string' ? fullName : '');
+  });
+
+  ipcMain.handle(IPC_CHANNELS.getContactFormName, () => contactForm.initialName);
+
+  ipcMain.handle(IPC_CHANNELS.addContact, (_event, draft: unknown): AddContactResult => {
+    const result = context.addContact(draft);
+    if (result.ok) {
+      // Окно формы закрывает main — тот же единственный владелец закрытия, что
+      // и у окна настроек после saveSettings.
+      contactForm.close();
+      deps.notify('Адресная книга', `Контакт добавлен: ${result.contact.fullName}`);
+    }
+    return result;
+  });
+
   ipcMain.on(IPC_CHANNELS.hide, (event) => {
-    handleHide(BrowserWindow.fromWebContents(event.sender), popup, setup);
+    handleHide(BrowserWindow.fromWebContents(event.sender), popup, [setup, contactForm]);
   });
 
   context.onContactsChanged((contacts) => {

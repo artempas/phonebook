@@ -1,6 +1,6 @@
-import type { Contact } from './contact';
+import type { Contact, ContactDraft } from './contact';
 import type { Settings } from './settings';
-import type { ImportResult, SaveResult, SetupMode } from './ipc';
+import type { AddContactResult, ImportResult, SaveResult, SetupMode } from './ipc';
 
 /**
  * Контракт моста между main и renderer. Живёт в shared, а не выводится через
@@ -16,6 +16,11 @@ export interface PhonebookApi {
   reimport(): Promise<ImportResult>;
   tryHotkey(accelerator: string): Promise<boolean>;
   getSetupMode(): Promise<SetupMode>;
+  /** Открывает окно нового контакта; fullName попадает в поле Ф.И.О. */
+  openContactForm(fullName: string): void;
+  /** Имя, с которым открыли окно формы: пустая строка, если его не задавали. */
+  getContactFormName(): Promise<string>;
+  addContact(draft: ContactDraft): Promise<AddContactResult>;
   hide(): void;
   onContactsChanged(cb: (contacts: Contact[]) => void): void;
   onFocusAndSelect(cb: () => void): void;

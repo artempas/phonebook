@@ -2,6 +2,7 @@ import { app, dialog, globalShortcut } from 'electron';
 import { join } from 'path';
 import { AppContext } from './app-context';
 import { registerIpcHandlers } from './ipc-handlers';
+import { ContactWindow } from './contact-window';
 import { PopupWindow } from './popup-window';
 import { SetupWindow } from './setup-window';
 import { TrayMenu } from './tray-menu';
@@ -28,6 +29,7 @@ function bootstrap(): void {
       const context = new AppContext({
         cacheFilePath: join(userData, 'contacts.json'),
         settingsFilePath: join(userData, 'settings.json'),
+        manualContactsFilePath: join(userData, 'manual-contacts.json'),
         shortcuts: globalShortcut,
         importer: importContacts,
         setAutostart: (enabled) => app.setLoginItemSettings({ openAtLogin: enabled }),
@@ -42,6 +44,7 @@ function bootstrap(): void {
 
       const popup = new PopupWindow(!isDev && !isE2E);
       const setup = new SetupWindow();
+      const contactForm = new ContactWindow();
 
       const showSearch = () => popup.show();
       showSearchRef = showSearch;
@@ -64,6 +67,7 @@ function bootstrap(): void {
       try {
         tray = new TrayMenu({
           onShowSearch: showSearch,
+          onAddContact: () => contactForm.open(''),
           onOpenSettings: () => openSettings('settings'),
           onReimport: async () => {
             const { sourcePath } = context.settings.load();
@@ -90,6 +94,7 @@ function bootstrap(): void {
         context,
         popup,
         setup,
+        contactForm,
         onHotkeyPressed: showSearch,
         notify,
       });

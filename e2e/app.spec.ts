@@ -173,6 +173,52 @@ test('the palette variables are defined and the dark branch differs', async ({ l
   expect(light.text).not.toBe(dark.text);
 });
 
+test('a contact created by hand carries the typed query, suggests existing units and lands in the search', async ({
+  launchApp,
+}) => {
+  const { app } = await launchApp({ seedCache: true });
+  const panel = await app.firstWindow();
+  await showPopup(app);
+
+  // Человека в книге нет — заводим его прямо из панели: набранный запрос
+  // должен доехать до поля Ф.И.О.
+  await panel.getByTestId('search-input').fill('Абрамов Андрей');
+  await expect(panel.getByTestId('empty-state')).toBeVisible();
+  await panel.getByTestId('create-contact').click();
+
+  const form = await windowByTestId(app, 'contact-form');
+  await expect(form.getByTestId('contact-full-name')).toHaveValue('Абрамов Андрей');
+  await expect(form.getByTestId('contact-save')).toBeEnabled();
+
+  // Подразделение — из уже существующих: список открывается по фокусу и
+  // фильтруется набранным текстом.
+  const division = form.getByTestId('contact-division');
+  await division.click();
+  await expect(form.getByTestId('contact-division-options')).toContainText('Дирекция по разработке');
+  await division.pressSequentially('админ');
+  await form.locator('[data-testid="contact-division-options"] .option').first().click();
+  await expect(division).toHaveValue('Административная дирекция');
+
+  // Отдел — наоборот, новый: список подсказок не должен мешать вписать своё.
+  await form.getByTestId('contact-department').pressSequentially('Отдел кадров');
+
+  await form.getByTestId('contact-phone-label-0').pressSequentially('Внутренний');
+  await form.getByTestId('contact-phone-number-0').fill('99-99');
+  await form.getByTestId('contact-save').click();
+
+  // Окно формы закрывает main после успешного сохранения.
+  await expect.poll(() => form.isClosed()).toBe(true);
+
+  await showPopup(app);
+  await panel.getByTestId('search-input').fill('абрамов');
+  await expect(panel.getByTestId('result-row')).toHaveCount(1);
+  const row = panel.locator('[data-testid="result-row"].focused');
+  await expect(row).toContainText('Абрамов Андрей');
+  await expect(row).toContainText('Административная дирекция');
+  await expect(row).toContainText('Отдел кадров');
+  await expect(row.getByTestId('row-phones')).toContainText('99-99');
+});
+
 test('collapsed rows show the internal number and the focused row does not', async ({
   launchApp,
 }) => {

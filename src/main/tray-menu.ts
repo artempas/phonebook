@@ -5,6 +5,7 @@ const ICON_PATH = join(__dirname, 'assets', 'tray-icon.png');
 
 export interface TrayDeps {
   onShowSearch(): void;
+  onAddContact(): void;
   onOpenSettings(): void;
   onReimport(): void;
 }
@@ -18,6 +19,7 @@ export class TrayMenu {
     this.tray.setContextMenu(
       Menu.buildFromTemplate([
         { label: 'Показать поиск', click: () => deps.onShowSearch() },
+        { label: 'Добавить контакт…', click: () => deps.onAddContact() },
         { label: 'Настройки', click: () => deps.onOpenSettings() },
         { label: 'Переимпортировать', click: () => deps.onReimport() },
         { type: 'separator' },

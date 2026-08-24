@@ -131,10 +131,30 @@
 }
 
 .empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
   padding: 28px 16px;
   color: var(--text-3);
   text-align: center;
   font-size: 13px;
+}
+
+.create {
+  background: transparent;
+  border: 0.5px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 13px;
+  padding: 6px 12px;
+  cursor: default;
+}
+
+.create:hover {
+  border-color: var(--accent);
+  color: var(--text);
 }
 
 .help-row {

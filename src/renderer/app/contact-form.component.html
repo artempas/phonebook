@@ -1,0 +1,102 @@
+<form
+  data-testid="contact-form"
+  class="form"
+  (submit)="$event.preventDefault(); submit()"
+  (keydown)="onKeyDown($event)"
+>
+  <div class="fields">
+    <label class="field">
+      <span class="label">Ф.И.О.</span>
+      <input
+        data-testid="contact-full-name"
+        type="text"
+        autocomplete="off"
+        autofocus
+        placeholder="Иванов Иван Иванович"
+        [value]="fullName()"
+        (input)="fullName.set($any($event.target).value)"
+      />
+    </label>
+
+    <label class="field">
+      <span class="label">Должность</span>
+      <input
+        data-testid="contact-position"
+        type="text"
+        autocomplete="off"
+        [value]="position()"
+        (input)="position.set($any($event.target).value)"
+      />
+    </label>
+
+    <div class="field">
+      <span class="label">Подразделение</span>
+      <app-combobox
+        testId="contact-division"
+        placeholder="Выберите или введите новое"
+        [value]="division()"
+        [options]="divisions()"
+        (valueChange)="division.set($event)"
+      />
+    </div>
+
+    <div class="field">
+      <span class="label">Отдел</span>
+      <app-combobox
+        testId="contact-department"
+        placeholder="Выберите или введите новый"
+        [value]="department()"
+        [options]="departments()"
+        (valueChange)="department.set($event)"
+      />
+    </div>
+
+    <div class="field">
+      <span class="label">Телефоны</span>
+      @for (phone of phones(); track $index; let i = $index) {
+        <div class="phone-row">
+          <app-combobox
+            class="phone-label"
+            [testId]="'contact-phone-label-' + i"
+            placeholder="Подпись"
+            [value]="phone.label"
+            [options]="phoneLabels()"
+            (valueChange)="onPhoneChange(i, { label: $event })"
+          />
+          <input
+            [attr.data-testid]="'contact-phone-number-' + i"
+            class="phone-number"
+            type="text"
+            autocomplete="off"
+            placeholder="Номер"
+            [value]="phone.number"
+            (input)="onPhoneChange(i, { number: $any($event.target).value })"
+          />
+          <button
+            [attr.data-testid]="'contact-phone-remove-' + i"
+            type="button"
+            class="icon"
+            aria-label="Убрать телефон"
+            (click)="removePhone(i)"
+          >
+            ✕
+          </button>
+        </div>
+      }
+      <button data-testid="contact-add-phone" type="button" class="add-phone" (click)="addPhone()">
+        Добавить телефон
+      </button>
+    </div>
+  </div>
+
+  @if (error()) {
+    <div data-testid="contact-error" class="error">{{ error() }}</div>
+  }
+
+  <div class="actions">
+    <button data-testid="contact-cancel" type="button" (click)="cancel()">Отмена</button>
+    <button data-testid="contact-save" type="submit" class="save" [disabled]="!canSubmit()">
+      Сохранить
+    </button>
+  </div>
+</form>
