@@ -1,11 +1,14 @@
 import { describe, it, expect, vi } from 'vitest';
-import { applySettings, handleHide } from './ipc-handlers';
+import { applySettings, handleHide, showImportDuplicates } from './ipc-handlers';
 import type { Settings } from '../shared/settings';
+import type { ImportResult } from '../shared/ipc';
 import type { HotkeyService } from './hotkey-service';
 import type { SettingsStore } from './settings-store';
 import type { PopupWindow } from './popup-window';
 import type { SetupWindow } from './setup-window';
+import type { DuplicatesWindow } from './duplicates-window';
 import type { BrowserWindow } from 'electron';
+import type { Contact } from '../shared/contact';
 
 type FakeHotkeys = Pick<HotkeyService, 'apply' | 'release' | 'current'> & {
   current: string | null;
@@ -91,6 +94,53 @@ describe('applySettings', () => {
     expect(result).toEqual({ ok: false, error: 'disk full' });
     expect(hotkeys.released).toBe(true);
     expect(hotkeys.current).toBeNull();
+  });
+});
+
+describe('showImportDuplicates', () => {
+  function contact(id: string): Contact {
+    return { id, fullName: id, position: '', division: '', department: '', phones: [] };
+  }
+
+  function fakeDuplicatesWindow(): {
+    duplicates: Pick<DuplicatesWindow, 'open'>;
+    open: ReturnType<typeof vi.fn>;
+  } {
+    const open = vi.fn();
+    return { duplicates: { open }, open };
+  }
+
+  it('opens the duplicates window when the import found any', () => {
+    const { duplicates, open } = fakeDuplicatesWindow();
+    const pair = { imported: contact('i'), manual: contact('m') };
+    const result: ImportResult = {
+      ok: true,
+      fileName: 'book.xlsx',
+      sourcePath: 'C:\\book.xlsx',
+      contactCount: 1,
+      duplicates: [pair],
+    };
+    showImportDuplicates(result, duplicates);
+    expect(open).toHaveBeenCalledWith([pair]);
+  });
+
+  it('does nothing when the import found no duplicates', () => {
+    const { duplicates, open } = fakeDuplicatesWindow();
+    const result: ImportResult = {
+      ok: true,
+      fileName: 'book.xlsx',
+      sourcePath: 'C:\\book.xlsx',
+      contactCount: 1,
+      duplicates: [],
+    };
+    showImportDuplicates(result, duplicates);
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('does nothing when the import failed', () => {
+    const { duplicates, open } = fakeDuplicatesWindow();
+    showImportDuplicates({ ok: false, error: 'nope' }, duplicates);
+    expect(open).not.toHaveBeenCalled();
   });
 });
 

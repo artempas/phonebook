@@ -21,6 +21,7 @@ describe('IPC_CHANNELS', () => {
         'focusAndSelect',
         'getContactFormName',
         'getContacts',
+        'getImportDuplicates',
         'getSettings',
         'getSetupMode',
         'hide',

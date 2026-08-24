@@ -1,4 +1,5 @@
 import type { Contact } from './contact';
+import type { DuplicateContactPair } from './duplicate-contacts';
 
 export const IPC_CHANNELS = {
   getContacts: 'phonebook:getContacts',
@@ -11,13 +12,20 @@ export const IPC_CHANNELS = {
   openContactForm: 'phonebook:openContactForm',
   getContactFormName: 'phonebook:getContactFormName',
   addContact: 'phonebook:addContact',
+  getImportDuplicates: 'phonebook:getImportDuplicates',
   hide: 'phonebook:hide',
   contactsChanged: 'phonebook:contactsChanged',
   focusAndSelect: 'phonebook:focusAndSelect',
 } as const;
 
 export type ImportResult =
-  | { ok: true; fileName: string; sourcePath: string; contactCount: number }
+  | {
+      ok: true;
+      fileName: string;
+      sourcePath: string;
+      contactCount: number;
+      duplicates: DuplicateContactPair[];
+    }
   | { ok: false; error: string };
 
 export type SaveResult = { ok: true } | { ok: false; error: string };

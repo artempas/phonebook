@@ -1,8 +1,9 @@
 import { app, dialog, globalShortcut } from 'electron';
 import { join } from 'path';
 import { AppContext } from './app-context';
-import { registerIpcHandlers } from './ipc-handlers';
+import { registerIpcHandlers, showImportDuplicates } from './ipc-handlers';
 import { ContactWindow } from './contact-window';
+import { DuplicatesWindow } from './duplicates-window';
 import { PopupWindow } from './popup-window';
 import { SetupWindow } from './setup-window';
 import { TrayMenu } from './tray-menu';
@@ -45,6 +46,7 @@ function bootstrap(): void {
       const popup = new PopupWindow(!isDev && !isE2E);
       const setup = new SetupWindow();
       const contactForm = new ContactWindow();
+      const duplicates = new DuplicatesWindow();
 
       const showSearch = () => popup.show();
       showSearchRef = showSearch;
@@ -82,6 +84,7 @@ function bootstrap(): void {
                 ? `Импортировано контактов: ${result.contactCount}`
                 : `Импорт не удался: ${result.error}`
             );
+            showImportDuplicates(result, duplicates);
           },
         });
         trayRef = tray;
@@ -95,6 +98,7 @@ function bootstrap(): void {
         popup,
         setup,
         contactForm,
+        duplicates,
         onHotkeyPressed: showSearch,
         notify,
       });
@@ -142,6 +146,17 @@ function bootstrap(): void {
           // реимпорта — доступно только под PHONEBOOK_E2E.
           pushContacts: (contacts: Contact[]) => {
             popup.browserWindow.webContents.send(IPC_CHANNELS.contactsChanged, contacts);
+          },
+          // Тестовый крючок для проверки дублей при импорте (см.
+          // findManualDuplicates в shared): реальный runImport() без
+          // подмены importer'а требует настоящего .xlsx на диске, а
+          // конструировать его в e2e незачем — важно поведение вокруг
+          // импорта, а не сам разбор Excel, который уже покрыт unit-тестами
+          // phonebook-sheet.ts. Доступен только под PHONEBOOK_E2E.
+          runImport: async (contacts: Contact[]) => {
+            const result = await context.runImport('e2e-fixture.xlsx', async () => contacts);
+            showImportDuplicates(result, duplicates);
+            return result;
           },
         };
       }

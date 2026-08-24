@@ -5,6 +5,7 @@ import { ManualContactStore } from './manual-contact-store';
 import { SettingsStore, type AutostartSetter } from './settings-store';
 import { HotkeyService, type ShortcutApi } from './hotkey-service';
 import { normalizeContactDraft, validateContactDraft } from '../shared/contact-draft';
+import { findManualDuplicates } from '../shared/duplicate-contacts';
 import type { Contact } from '../shared/contact';
 import type { AddContactResult, ImportResult } from '../shared/ipc';
 
@@ -126,6 +127,12 @@ export class AppContext {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
 
+    // Дубли ищутся среди контактов, только что пришедших импортом, — против
+    // тех, что уже заведены руками (а не наоборот): именно вручную заведённая
+    // запись рискует оказаться избыточной теперь, когда тот же человек нашёлся
+    // и в книге.
+    const duplicates = findManualDuplicates(imported, this.manualContacts);
+
     this.importedContacts = imported;
     this.publishContacts();
 
@@ -134,6 +141,7 @@ export class AppContext {
       fileName: basename(sourcePath),
       sourcePath,
       contactCount: imported.length,
+      duplicates,
     };
   }
 

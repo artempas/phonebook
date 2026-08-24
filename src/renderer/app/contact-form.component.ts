@@ -2,7 +2,13 @@ import { Component, computed, signal, type OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ComboboxComponent } from './combobox.component';
 import { ContactStore } from './contact-store';
-import { departmentOptions, divisionOptions, phoneLabelOptions } from './contact-options';
+import { metaSegments, primaryPhone } from './contact-display';
+import {
+  departmentOptions,
+  divisionOptions,
+  matchingContactsByName,
+  phoneLabelOptions,
+} from './contact-options';
 import { normalizeContactDraft, validateContactDraft } from '../../shared/contact-draft';
 import type { ContactDraft, Phone } from '../../shared/contact';
 
@@ -31,6 +37,12 @@ export class ContactFormComponent implements OnInit {
   readonly divisions = computed(() => divisionOptions(this.contacts()));
   readonly departments = computed(() => departmentOptions(this.contacts(), this.division()));
   readonly phoneLabels = computed(() => phoneLabelOptions(this.contacts()));
+  // Похожие по ФИО контакты — предупреждение о возможном дубле, не запрет:
+  // однофамильцы существуют, и решение оставляем за пользователем.
+  readonly nameMatches = computed(() => matchingContactsByName(this.contacts(), this.fullName()));
+
+  readonly metaSegments = metaSegments;
+  readonly primaryPhone = primaryPhone;
 
   readonly draft = computed<ContactDraft>(() =>
     normalizeContactDraft({

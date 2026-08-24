@@ -148,6 +148,17 @@ export async function pushContacts(app: ElectronApplication, contacts: unknown[]
   }, contacts);
 }
 
+// Прогоняет контакты через настоящий AppContext.runImport() (кэш, дубли,
+// уведомление подписчиков — всё как при реальном реимпорте), но в обход
+// разбора настоящего .xlsx через __phonebookTest.runImport (main.ts, доступен
+// только под PHONEBOOK_E2E). Используется там, где важно именно поведение
+// вокруг импорта — например, окно возможных дублей, — а не сам парсинг Excel.
+export async function runImport(app: ElectronApplication, contacts: unknown[]): Promise<unknown> {
+  return app.evaluate((_electron, importedContacts) => {
+    return (globalThis as Record<string, any>).__phonebookTest.runImport(importedContacts);
+  }, contacts);
+}
+
 // Т.к. окно панели поиска создаётся заранее и скрытым (main.ts, Task 8),
 // оно всегда становится первым Page в приложении — даже когда пользователь
 // в этот момент видит окно первого запуска / настроек, которое создаётся

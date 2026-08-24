@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC_CHANNELS } from '../shared/ipc';
 import type { Contact, ContactDraft } from '../shared/contact';
+import type { DuplicateContactPair } from '../shared/duplicate-contacts';
 import type { Settings } from '../shared/settings';
 import type { AddContactResult, ImportResult, SaveResult, SetupMode } from '../shared/ipc';
 import type { PhonebookApi } from '../shared/phonebook-api';
@@ -21,6 +22,8 @@ const api: PhonebookApi = {
   getContactFormName: (): Promise<string> => ipcRenderer.invoke(IPC_CHANNELS.getContactFormName),
   addContact: (draft: ContactDraft): Promise<AddContactResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.addContact, draft),
+  getImportDuplicates: (): Promise<DuplicateContactPair[]> =>
+    ipcRenderer.invoke(IPC_CHANNELS.getImportDuplicates),
   hide: (): void => {
     ipcRenderer.send(IPC_CHANNELS.hide);
   },

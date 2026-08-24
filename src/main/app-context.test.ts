@@ -73,6 +73,7 @@ describe('AppContext', () => {
       fileName: 'book.xlsx',
       sourcePath: join(dir, 'book.xlsx'),
       contactCount: 1,
+      duplicates: [],
     });
     expect(context.contacts).toEqual(DEMO);
     expect(context.settings.load().sourcePath).toBe(join(dir, 'book.xlsx'));
@@ -206,6 +207,35 @@ describe('AppContext', () => {
     const restarted = makeContext();
     restarted.initialize();
     expect(restarted.contacts).toEqual([...NEW, manual]);
+  });
+
+  it('flags freshly imported contacts that share a name with a manually added one', async () => {
+    const context = makeContext();
+    context.initialize();
+    const added = context.addContact({ fullName: '  ПЕТРОВ   пётр ', phones: [] });
+    expect(added.ok).toBe(true);
+    const manual = added.ok ? added.contact : null;
+
+    const IMPORTED: Contact[] = [
+      { id: 'x', fullName: 'Иванов Иван', position: '', division: '', department: '', phones: [] },
+      // Написание расходится с вручную введённым только регистром и «ё» —
+      // должно всё равно засчитаться совпадением (та же нормализация, что у
+      // поиска).
+      { id: 'y', fullName: 'Петров Петр', position: 'Слесарь', division: '', department: '', phones: [] },
+    ];
+    const result = await context.runImport(join(dir, 'book.xlsx'), async () => IMPORTED);
+
+    expect(result.ok).toBe(true);
+    expect(result.ok && result.duplicates).toEqual([{ imported: IMPORTED[1], manual }]);
+  });
+
+  it('reports no duplicates when no manual contact shares a name with the import', async () => {
+    const context = makeContext();
+    context.initialize();
+    context.addContact({ fullName: 'Уникальное Имя', phones: [] });
+
+    const result = await context.runImport(join(dir, 'book.xlsx'));
+    expect(result.ok && result.duplicates).toEqual([]);
   });
 
   it('resolves to a failure and keeps previous state when the cache write fails', async () => {

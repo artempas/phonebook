@@ -1,0 +1,38 @@
+<div class="duplicates" (keydown)="onKeyDown($event)">
+  <p class="intro">
+    Импорт принёс контакты с теми же именами, что уже есть среди добавленных
+    вручную. Возможно, это одни и те же люди — сравните и решите сами, какую
+    запись оставить.
+  </p>
+
+  <ul class="list">
+    @for (pair of pairs(); track pair.manual.id) {
+      <li class="pair">
+        <div class="side">
+          <div class="tag">Добавлен вручную</div>
+          <div class="name">{{ pair.manual.fullName }}</div>
+          <div class="meta">
+            @for (segment of metaSegments(pair.manual); track segment.field; let last = $last) {
+              {{ segment.text }}{{ !last ? ' · ' : '' }}
+            }
+          </div>
+          <div class="phone">{{ primaryPhone(pair.manual) ?? '—' }}</div>
+        </div>
+        <div class="side">
+          <div class="tag">Из книги</div>
+          <div class="name">{{ pair.imported.fullName }}</div>
+          <div class="meta">
+            @for (segment of metaSegments(pair.imported); track segment.field; let last = $last) {
+              {{ segment.text }}{{ !last ? ' · ' : '' }}
+            }
+          </div>
+          <div class="phone">{{ primaryPhone(pair.imported) ?? '—' }}</div>
+        </div>
+      </li>
+    }
+  </ul>
+
+  <div class="actions">
+    <button data-testid="duplicates-close" type="button" autofocus (click)="close()">Понятно</button>
+  </div>
+</div>

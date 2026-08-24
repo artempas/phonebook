@@ -8,6 +8,7 @@ import {
 import type { Settings } from '../shared/settings';
 import type { AppContext } from './app-context';
 import type { ContactWindow } from './contact-window';
+import type { DuplicatesWindow } from './duplicates-window';
 import type { HotkeyService } from './hotkey-service';
 import type { SettingsStore } from './settings-store';
 import type { PopupWindow } from './popup-window';
@@ -18,6 +19,7 @@ export interface IpcDeps {
   popup: PopupWindow;
   setup: SetupWindow;
   contactForm: ContactWindow;
+  duplicates: DuplicatesWindow;
   onHotkeyPressed: () => void;
   notify: (title: string, body: string) => void;
 }
@@ -54,6 +56,21 @@ export function applySettings(
   }
 
   return { ok: true };
+}
+
+/**
+ * Открывает окно возможных дублей, если импорт вообще их нашёл. Общая для
+ * обоих путей, которыми запускается импорт, — через окно настроек (IPC ниже)
+ * и через «Переимпортировать» в меню трея (main.ts): дубли должны показываться
+ * одинаково независимо от того, что вызвало импорт.
+ */
+export function showImportDuplicates(
+  result: ImportResult,
+  duplicates: Pick<DuplicatesWindow, 'open'>
+): void {
+  if (result.ok && result.duplicates.length > 0) {
+    duplicates.open(result.duplicates);
+  }
 }
 
 /** Окно, которое hide() закрывает целиком, а не просто скрывает. */
@@ -95,7 +112,7 @@ export function handleHide(
 }
 
 export function registerIpcHandlers(deps: IpcDeps): void {
-  const { context, popup, setup, contactForm } = deps;
+  const { context, popup, setup, contactForm, duplicates } = deps;
 
   ipcMain.handle(IPC_CHANNELS.getContacts, () => context.contacts);
 
@@ -135,7 +152,9 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     if (result.canceled || result.filePaths.length === 0) {
       return { ok: false, error: 'Выбор файла отменён' };
     }
-    return context.runImport(result.filePaths[0]);
+    const importResult = await context.runImport(result.filePaths[0]);
+    showImportDuplicates(importResult, duplicates);
+    return importResult;
   });
 
   ipcMain.handle(IPC_CHANNELS.reimport, async (): Promise<ImportResult> => {
@@ -143,7 +162,9 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     if (sourcePath.length === 0) {
       return { ok: false, error: 'Файл-источник ещё не выбран' };
     }
-    return context.runImport(sourcePath);
+    const importResult = await context.runImport(sourcePath);
+    showImportDuplicates(importResult, duplicates);
+    return importResult;
   });
 
   ipcMain.on(IPC_CHANNELS.openContactForm, (_event, fullName: unknown) => {
@@ -165,8 +186,10 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     return result;
   });
 
+  ipcMain.handle(IPC_CHANNELS.getImportDuplicates, () => duplicates.currentPairs);
+
   ipcMain.on(IPC_CHANNELS.hide, (event) => {
-    handleHide(BrowserWindow.fromWebContents(event.sender), popup, [setup, contactForm]);
+    handleHide(BrowserWindow.fromWebContents(event.sender), popup, [setup, contactForm, duplicates]);
   });
 
   context.onContactsChanged((contacts) => {

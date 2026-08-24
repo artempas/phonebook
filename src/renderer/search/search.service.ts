@@ -1,12 +1,7 @@
 import type { Contact } from '../../shared/contact';
+import { normalizeText } from '../../shared/text';
 
-export function normalizeText(input: string): string {
-  return input
-    .toLowerCase()
-    .replace(/ё/g, 'е')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
+export { normalizeText };
 
 export function tokenize(query: string): string[] {
   const normalized = normalizeText(query);

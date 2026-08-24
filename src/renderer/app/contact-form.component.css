@@ -55,6 +55,50 @@ input::placeholder {
   color: var(--text-3);
 }
 
+.name-matches {
+  margin: 2px 0 0;
+  padding: 4px 0;
+  list-style: none;
+  border: 0.5px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-focus);
+}
+
+.name-match {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 9px;
+  overflow: hidden;
+}
+
+.match-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.match-meta {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.match-phone {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
 .phone-row {
   display: flex;
   align-items: center;

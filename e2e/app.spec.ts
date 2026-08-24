@@ -1,4 +1,12 @@
-import { test, expect, showPopup, pushContacts, windowByTestId, anyWindowVisible } from './fixtures';
+import {
+  test,
+  expect,
+  showPopup,
+  pushContacts,
+  runImport,
+  windowByTestId,
+  anyWindowVisible,
+} from './fixtures';
 
 test('opens the first-run screen when no cache exists', async ({ launchApp }) => {
   const { app } = await launchApp({ seedCache: false });
@@ -189,6 +197,17 @@ test('a contact created by hand carries the typed query, suggests existing units
   const form = await windowByTestId(app, 'contact-form');
   await expect(form.getByTestId('contact-full-name')).toHaveValue('Абрамов Андрей');
   await expect(form.getByTestId('contact-save')).toBeEnabled();
+  // Никого с похожим именем в книге ещё нет — предупреждения о дубле быть не
+  // должно.
+  await expect(form.getByTestId('contact-name-matches')).toHaveCount(0);
+
+  // Похожее ФИО (тот же алгоритм, что у поиска) должно показать уже
+  // существующий контакт — не блокируя сохранение, а просто предупреждая.
+  await form.getByTestId('contact-full-name').fill('иванов ив');
+  await expect(form.getByTestId('contact-name-matches')).toContainText('Иванов Иван');
+  await expect(form.getByTestId('contact-save')).toBeEnabled();
+  await form.getByTestId('contact-full-name').fill('Абрамов Андрей');
+  await expect(form.getByTestId('contact-name-matches')).toHaveCount(0);
 
   // Подразделение — из уже существующих: список открывается по фокусу и
   // фильтруется набранным текстом.
@@ -217,6 +236,57 @@ test('a contact created by hand carries the typed query, suggests existing units
   await expect(row).toContainText('Административная дирекция');
   await expect(row).toContainText('Отдел кадров');
   await expect(row.getByTestId('row-phones')).toContainText('99-99');
+});
+
+test('a reimport bringing in a name that matches a manual contact opens the duplicates window', async ({
+  launchApp,
+}) => {
+  const { app } = await launchApp({ seedCache: true });
+  const panel = await app.firstWindow();
+  await showPopup(app);
+
+  // Заводим контакт вручную...
+  await panel.getByTestId('search-input').fill('Абрамов Андрей');
+  await panel.getByTestId('create-contact').click();
+  const form = await windowByTestId(app, 'contact-form');
+  await form.getByTestId('contact-save').click();
+  await expect.poll(() => form.isClosed()).toBe(true);
+
+  // ...а затем «переимпортируем» книгу, где под тем же именем — уже другая
+  // должность: реальный человек мог тем временем обнаружиться и в файле.
+  await runImport(app, [
+    {
+      id: 'new-1',
+      fullName: 'Сидоров Алексей',
+      position: 'Аналитик',
+      division: 'Дирекция по продажам',
+      department: 'Отдел продаж',
+      phones: [],
+    },
+    {
+      id: 'new-2',
+      fullName: 'абрамов  андрей',
+      position: 'Инженер',
+      division: 'Дирекция по разработке',
+      department: 'Отдел бэкенда',
+      phones: [{ label: 'Внутренний', number: '55-55' }],
+    },
+  ]);
+
+  const duplicatesWindow = await windowByTestId(app, 'duplicates-close');
+  await expect(duplicatesWindow.locator('.pair')).toHaveCount(1);
+  await expect(duplicatesWindow.locator('.pair')).toContainText('Абрамов Андрей');
+  await expect(duplicatesWindow.locator('.pair')).toContainText('Инженер');
+  await expect(duplicatesWindow.locator('.pair')).toContainText('55-55');
+
+  await duplicatesWindow.getByTestId('duplicates-close').click();
+  await expect.poll(() => duplicatesWindow.isClosed()).toBe(true);
+
+  // Обе записи остаются в книге: приложение только показывает возможный
+  // дубль, но ничего не решает и не удаляет само.
+  await showPopup(app);
+  await panel.getByTestId('search-input').fill('абрамов');
+  await expect(panel.getByTestId('result-row')).toHaveCount(2);
 });
 
 test('collapsed rows show the internal number and the focused row does not', async ({

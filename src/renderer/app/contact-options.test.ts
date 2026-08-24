@@ -3,6 +3,7 @@ import {
   departmentOptions,
   divisionOptions,
   filterOptions,
+  matchingContactsByName,
   phoneLabelOptions,
 } from './contact-options';
 import type { Contact } from '../../shared/contact';
@@ -69,6 +70,38 @@ describe('phoneLabelOptions', () => {
       'Телефон',
       'Факс',
     ]);
+  });
+});
+
+describe('matchingContactsByName', () => {
+  function person(fullName: string): Contact {
+    return { id: fullName, fullName, position: '', division: '', department: '', phones: [] };
+  }
+
+  const PEOPLE = [person('Иванов Иван'), person('Королёв Пётр'), person('Иваненко Ольга')];
+
+  it('returns nothing for an empty query', () => {
+    expect(matchingContactsByName(PEOPLE, '  ')).toEqual([]);
+  });
+
+  it('matches on a word-start, case- and ё-insensitively', () => {
+    expect(matchingContactsByName(PEOPLE, 'королев')).toEqual([PEOPLE[1]]);
+  });
+
+  it('ranks a full match above a same-prefix partial match', () => {
+    // 'Иванов' начинает и с «Иванов», и с «Иваненко» — но «Иванов Иван»
+    // совпадает по обоим словам запроса и должен идти первым.
+    const result = matchingContactsByName(PEOPLE, 'иванов иван');
+    expect(result[0]).toBe(PEOPLE[0]);
+  });
+
+  it('requires every typed word to match, same as the search bar', () => {
+    expect(matchingContactsByName(PEOPLE, 'иванов петр')).toEqual([]);
+  });
+
+  it('caps the result at 5 contacts', () => {
+    const many = Array.from({ length: 8 }, (_, i) => person(`Иванов Иван ${i}`));
+    expect(matchingContactsByName(many, 'иванов')).toHaveLength(5);
   });
 });
 

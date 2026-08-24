@@ -1,4 +1,5 @@
 import type { Contact, ContactDraft } from './contact';
+import type { DuplicateContactPair } from './duplicate-contacts';
 import type { Settings } from './settings';
 import type { AddContactResult, ImportResult, SaveResult, SetupMode } from './ipc';
 
@@ -21,6 +22,8 @@ export interface PhonebookApi {
   /** Имя, с которым открыли окно формы: пустая строка, если его не задавали. */
   getContactFormName(): Promise<string>;
   addContact(draft: ContactDraft): Promise<AddContactResult>;
+  /** Дубли, с которыми открыли окно возможных дублей после импорта. */
+  getImportDuplicates(): Promise<DuplicateContactPair[]>;
   hide(): void;
   onContactsChanged(cb: (contacts: Contact[]) => void): void;
   onFocusAndSelect(cb: () => void): void;

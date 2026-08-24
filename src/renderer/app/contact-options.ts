@@ -1,6 +1,9 @@
 import type { Contact } from '../../shared/contact';
 import { DEFAULT_PHONE_LABEL } from '../../shared/contact-draft';
-import { normalizeText } from '../search/search.service';
+import { matchTier, normalizeText, tokenize } from '../search/search.service';
+
+/** Сколько похожих контактов показывать под полем ФИО. */
+const MAX_NAME_MATCHES = 5;
 
 /**
  * Подсказки для полей нового контакта. Все они выводятся из уже загруженной
@@ -61,6 +64,42 @@ export function filterOptions(options: string[], query: string): string[] {
     return options;
   }
   return options.filter((option) => normalizeText(option).includes(needle));
+}
+
+/**
+ * Уже существующие контакты, чьё ФИО похоже на набираемое, — чтобы было видно,
+ * что заводимый контакт может оказаться дублем. Ищет тем же алгоритмом, что и
+ * панель поиска (matchTier: начало слова, подстрока, потом с одной опечаткой),
+ * но только по полю ФИО: остальные поля искали бы совпадение не по имени,
+ * которое здесь набирают, а по чему угодно ещё.
+ */
+export function matchingContactsByName(contacts: Contact[], fullName: string): Contact[] {
+  const tokens = tokenize(fullName);
+  if (tokens.length === 0) {
+    return [];
+  }
+
+  const scored: { contact: Contact; score: number }[] = [];
+  for (const contact of contacts) {
+    let total = 0;
+    let allTokensMatched = true;
+    for (const token of tokens) {
+      const result = matchTier(token, contact.fullName);
+      if (!result) {
+        allTokensMatched = false;
+        break;
+      }
+      total += result.tier;
+    }
+    if (allTokensMatched) {
+      scored.push({ contact, score: total });
+    }
+  }
+
+  scored.sort(
+    (a, b) => b.score - a.score || a.contact.fullName.localeCompare(b.contact.fullName, 'ru')
+  );
+  return scored.slice(0, MAX_NAME_MATCHES).map((entry) => entry.contact);
 }
 
 /**

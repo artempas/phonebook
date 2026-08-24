@@ -16,6 +16,23 @@
         [value]="fullName()"
         (input)="fullName.set($any($event.target).value)"
       />
+      @if (nameMatches().length > 0) {
+        <ul data-testid="contact-name-matches" class="name-matches">
+          @for (contact of nameMatches(); track contact.id) {
+            <li class="name-match">
+              <span class="match-name">{{ contact.fullName }}</span>
+              <span class="match-meta">
+                @for (segment of metaSegments(contact); track segment.field; let last = $last) {
+                  {{ segment.text }}{{ !last ? ' · ' : '' }}
+                }
+              </span>
+              @if (primaryPhone(contact)) {
+                <span class="match-phone">{{ primaryPhone(contact) }}</span>
+              }
+            </li>
+          }
+        </ul>
+      }
     </label>
 
     <label class="field">
