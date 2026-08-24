@@ -181,6 +181,29 @@ test('the palette variables are defined and the dark branch differs', async ({ l
   expect(light.text).not.toBe(dark.text);
 });
 
+test('Ctrl+N opens the contact form even when a non-Latin keyboard layout is active', async ({
+  launchApp,
+}) => {
+  const { app } = await launchApp({ seedCache: true });
+  const panel = await app.firstWindow();
+  await showPopup(app);
+  await panel.getByTestId('search-input').fill('Новый Человек');
+
+  // Физическая клавиша N с русской раскладкой печатает 'т', а не 'n' — event.key
+  // отражает именно это. Диспатчим событие вручную с тем набором полей, что
+  // реально пришёл бы от такой раскладки (code остаётся физическим — 'KeyN' —
+  // независимо от раскладки), чтобы поймать регресс на event.key вместо
+  // event.code (см. onKeyDown в search-panel.component.ts).
+  await panel.getByTestId('search-input').evaluate((input) => {
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', { code: 'KeyN', key: 'т', ctrlKey: true, bubbles: true, cancelable: true })
+    );
+  });
+
+  const form = await windowByTestId(app, 'contact-form');
+  await expect(form.getByTestId('contact-full-name')).toHaveValue('Новый Человек');
+});
+
 test('a contact created by hand carries the typed query, suggests existing units and lands in the search', async ({
   launchApp,
 }) => {

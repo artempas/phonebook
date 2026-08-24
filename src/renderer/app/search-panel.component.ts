@@ -71,7 +71,14 @@ export class SearchPanelComponent implements OnInit {
 
     // Ctrl/Cmd+N — «нужного человека в книге нет». Набранный запрос уходит в
     // форму как заготовка Ф.И.О.: чаще всего именно его и вводили.
-    if ((event.ctrlKey || event.metaKey) && (event.key === 'n' || event.key === 'N')) {
+    //
+    // event.code, а не event.key: code — физическая клавиша независимо от
+    // раскладки (та же клавиша, что печатает 'n' на латинице, на кириллице
+    // печатает 'т'), а event.key отражает именно то, что раскладка печатает.
+    // Сравнение по event.key срабатывало бы только на английской раскладке —
+    // ровно как buildAccelerator в hotkey-capture.component.ts по той же
+    // причине читает event.code, а не event.key, для буквенных клавиш.
+    if ((event.ctrlKey || event.metaKey) && event.code === 'KeyN') {
       event.preventDefault();
       this.createContact();
       return;
