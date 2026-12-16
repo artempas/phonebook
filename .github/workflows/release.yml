@@ -15,18 +15,18 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            script: package:linux
+            builder_args: -l
             artifact: linux
             files: |
               release/*.AppImage
               release/*.deb
           - os: windows-latest
-            script: package:windows
+            builder_args: -w
             artifact: windows
             files: |
               release/*.exe
           - os: macos-latest
-            script: package
+            builder_args: -m
             artifact: macos
             files: |
               release/*.dmg
@@ -59,8 +59,9 @@ jobs:
 
       # Релиз создаёт отдельный job через softprops/action-gh-release.
       # Без --publish never electron-builder в CI на теге сам пытается
-      # публиковать и требует GH_TOKEN.
-      - run: pnpm ${{ matrix.script }} -- --publish never
+      # публиковать и требует GH_TOKEN. Аргументы передаём напрямую:
+      # через `pnpm run ... -- ...` pnpm 10 добавляет лишний `--`.
+      - run: pnpm build && pnpm exec electron-builder --config electron-builder.yml ${{ matrix.builder_args }} --publish never
 
       - uses: actions/upload-artifact@v4
         with:
