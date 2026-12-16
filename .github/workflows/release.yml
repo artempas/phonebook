@@ -57,7 +57,10 @@ jobs:
             exit 1
           fi
 
-      - run: pnpm ${{ matrix.script }}
+      # Релиз создаёт отдельный job через softprops/action-gh-release.
+      # Без --publish never electron-builder в CI на теге сам пытается
+      # публиковать и требует GH_TOKEN.
+      - run: pnpm ${{ matrix.script }} -- --publish never
 
       - uses: actions/upload-artifact@v4
         with:
