@@ -15,6 +15,8 @@ export interface PhonebookApi {
   saveSettings(settings: Settings): Promise<SaveResult>;
   pickSourceFile(): Promise<ImportResult>;
   reimport(): Promise<ImportResult>;
+  updateContact(contact: Contact): Promise<SaveResult>;
+  deleteContact(id: string): Promise<SaveResult>;
   tryHotkey(accelerator: string): Promise<boolean>;
   getSetupMode(): Promise<SetupMode>;
   /** Открывает окно нового контакта; fullName попадает в поле Ф.И.О. */

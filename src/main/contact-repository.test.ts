@@ -37,7 +37,46 @@ describe('ContactRepository', () => {
   it('round-trips contacts through save and load', () => {
     const repo = new ContactRepository(cacheFilePath);
     repo.save(SAMPLE_CONTACTS, 'C:\\source.xlsx');
-    expect(repo.load()).toEqual({ status: 'ok', contacts: SAMPLE_CONTACTS });
+    expect(repo.load()).toEqual({
+      status: 'ok',
+      contacts: SAMPLE_CONTACTS,
+      changes: { overrides: [], deletedIds: [] },
+    });
+  });
+
+  it('round-trips local edits and deletions through save and load', () => {
+    const repo = new ContactRepository(cacheFilePath);
+    const edited: Contact = { ...SAMPLE_CONTACTS[0], position: 'Главный бухгалтер' };
+    repo.save(SAMPLE_CONTACTS, 'C:\\source.xlsx', {
+      overrides: [edited],
+      deletedIds: ['gone'],
+    });
+
+    expect(repo.load()).toEqual({
+      status: 'ok',
+      contacts: SAMPLE_CONTACTS,
+      changes: { overrides: [edited], deletedIds: ['gone'] },
+    });
+  });
+
+  it('reads a version 1 cache as an import without local changes', () => {
+    writeFileSync(
+      cacheFilePath,
+      JSON.stringify({
+        schemaVersion: 1,
+        importedAt: '',
+        sourcePath: 'C:\\source.xlsx',
+        contacts: SAMPLE_CONTACTS,
+      }),
+      'utf-8'
+    );
+    const repo = new ContactRepository(cacheFilePath);
+    expect(repo.load()).toEqual({
+      status: 'ok',
+      contacts: SAMPLE_CONTACTS,
+      changes: { overrides: [], deletedIds: [] },
+    });
+    expect(existsSync(`${cacheFilePath}.bak`)).toBe(false);
   });
 
   it('writes schemaVersion and sourcePath to the cache file', () => {
@@ -134,6 +173,22 @@ describe('ContactRepository', () => {
     expect(existsSync(`${cacheFilePath}.bak`)).toBe(true);
   });
 
+  it('quarantines a cache whose phone entry is malformed', () => {
+    writeFileSync(
+      cacheFilePath,
+      JSON.stringify({
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+        importedAt: '',
+        sourcePath: '',
+        contacts: [{ ...SAMPLE_CONTACTS[0], phones: [{ label: 'Внутренний' }] }],
+      }),
+      'utf-8'
+    );
+    const repo = new ContactRepository(cacheFilePath);
+    expect(repo.load()).toEqual({ status: 'corrupt' });
+    expect(existsSync(`${cacheFilePath}.bak`)).toBe(true);
+  });
+
   it('reports corrupt without quarantining when the cache file cannot be read', () => {
     // На Windows надёжнее всего воспроизвести ошибку чтения существующего пути,
     // сделав по этому пути директорию: readFileSync упадёт с EISDIR, а не ENOENT,
@@ -162,7 +217,47 @@ describe('ContactRepository', () => {
     ];
     repo.save(secondContacts, 'C:\\second.xlsx');
 
-    expect(repo.load()).toEqual({ status: 'ok', contacts: secondContacts });
+    expect(repo.load()).toEqual({
+      status: 'ok',
+      contacts: secondContacts,
+      changes: { overrides: [], deletedIds: [] },
+    });
     expect(existsSync(`${cacheFilePath}.tmp`)).toBe(false);
+  });
+
+  it('quarantines a cache whose local edits are malformed', () => {
+    writeFileSync(
+      cacheFilePath,
+      JSON.stringify({
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+        importedAt: '',
+        sourcePath: '',
+        contacts: SAMPLE_CONTACTS,
+        overrides: [{ id: 'broken' }],
+        deletedIds: [],
+      }),
+      'utf-8'
+    );
+    const repo = new ContactRepository(cacheFilePath);
+    expect(repo.load()).toEqual({ status: 'corrupt' });
+    expect(existsSync(`${cacheFilePath}.bak`)).toBe(true);
+  });
+
+  it('quarantines a cache whose deleted ids are not strings', () => {
+    writeFileSync(
+      cacheFilePath,
+      JSON.stringify({
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+        importedAt: '',
+        sourcePath: '',
+        contacts: SAMPLE_CONTACTS,
+        overrides: [],
+        deletedIds: [42],
+      }),
+      'utf-8'
+    );
+    const repo = new ContactRepository(cacheFilePath);
+    expect(repo.load()).toEqual({ status: 'corrupt' });
+    expect(existsSync(`${cacheFilePath}.bak`)).toBe(true);
   });
 });

@@ -26,10 +26,60 @@
           <span class="name">
             <app-highlight [text]="result.contact.fullName" [ranges]="rangesFor(result, 'fullName')" />
           </span>
-          @if (i !== focusedIndex()) {
+          @if (i === focusedIndex()) {
+            @if (deletingId() !== result.contact.id) {
+              <button
+                data-testid="contact-menu"
+                data-contact-menu
+                type="button"
+                class="kebab"
+                aria-label="Действия с контактом"
+                aria-haspopup="menu"
+                [attr.aria-expanded]="menu()?.id === result.contact.id"
+                (click)="toggleMenu(result.contact.id, $event)"
+              >
+                <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                  <circle cx="8" cy="3" r="1.4" fill="currentColor" />
+                  <circle cx="8" cy="8" r="1.4" fill="currentColor" />
+                  <circle cx="8" cy="13" r="1.4" fill="currentColor" />
+                </svg>
+              </button>
+            }
+          } @else {
             <span data-testid="row-number" class="number">{{ numberFor(result) ?? '—' }}</span>
           }
         </div>
+
+        @if (menu()?.id === result.contact.id) {
+          <div
+            data-testid="contact-menu-list"
+            data-contact-menu
+            class="contact-menu"
+            role="menu"
+            [style.top.px]="menu()!.top"
+            [style.left.px]="menu()!.left"
+            (keydown)="onMenuKeyDown($event)"
+          >
+            <button
+              #menuFirst
+              data-testid="edit-contact"
+              type="button"
+              role="menuitem"
+              (click)="beginEdit(result.contact, $event)"
+            >
+              Изменить
+            </button>
+            <button
+              data-testid="delete-contact"
+              type="button"
+              role="menuitem"
+              class="danger"
+              (click)="requestDelete(result.contact.id, $event)"
+            >
+              Удалить
+            </button>
+          </div>
+        }
 
         <div class="meta">
           @for (segment of segmentsFor(result); track segment.field; let last = $last) {
@@ -46,6 +96,28 @@
               <div class="phone"><span class="label">{{ phone.label }}</span>{{ phone.number }}</div>
             }
           </div>
+
+          @if (deletingId() === result.contact.id) {
+            <div
+              data-testid="delete-confirm-row"
+              class="confirm"
+              (keydown.escape)="cancelDelete($event)"
+            >
+              <span class="confirm-text">Удалить контакт?</span>
+              <button
+                #deleteConfirm
+                data-testid="delete-confirm"
+                type="button"
+                class="danger"
+                (click)="confirmDelete(result.contact.id, $event)"
+              >
+                Удалить
+              </button>
+              <button data-testid="delete-cancel" type="button" (click)="cancelDelete($event)">
+                Отмена
+              </button>
+            </div>
+          }
         }
       </div>
     }
@@ -60,9 +132,130 @@
     }
   </div>
 
+  @if (actionError()) {
+    <div data-testid="action-error" class="notice">{{ actionError() }}</div>
+  }
+
   <div class="help-row">
     <span class="help-item">Esc — закрыть</span>
     <span class="help-item">↑/↓ — переход по результатам</span>
+    <span class="help-item">Enter — изменить</span>
     <span class="help-item">Ctrl+N — новый контакт</span>
   </div>
+
+  @if (editing(); as form) {
+    <div
+      data-testid="contact-editor"
+      class="editor-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Изменить контакт"
+      (keydown)="onEditorKeyDown($event)"
+    >
+      <form class="editor" (submit)="$event.preventDefault(); saveEdit()">
+        <h2 class="editor-title">Изменить контакт</h2>
+
+        <div class="editor-body">
+          <label class="field">
+            <span class="field-label">ФИО</span>
+            <input
+              #editName
+              data-testid="edit-full-name"
+              type="text"
+              autocomplete="off"
+              [value]="form.fullName"
+              (input)="setField('fullName', $any($event.target).value)"
+            />
+          </label>
+
+          <label class="field">
+            <span class="field-label">Должность</span>
+            <input
+              data-testid="edit-position"
+              type="text"
+              autocomplete="off"
+              [value]="form.position"
+              (input)="setField('position', $any($event.target).value)"
+            />
+          </label>
+
+          <label class="field">
+            <span class="field-label">Подразделение</span>
+            <input
+              data-testid="edit-division"
+              type="text"
+              autocomplete="off"
+              [value]="form.division"
+              (input)="setField('division', $any($event.target).value)"
+            />
+          </label>
+
+          <label class="field">
+            <span class="field-label">Отдел</span>
+            <input
+              data-testid="edit-department"
+              type="text"
+              autocomplete="off"
+              [value]="form.department"
+              (input)="setField('department', $any($event.target).value)"
+            />
+          </label>
+
+          <div class="field">
+            <div class="field-label-row">
+              <span class="field-label">Телефоны</span>
+              <button
+                data-testid="edit-phone-add"
+                type="button"
+                class="add-phone"
+                (click)="addPhone()"
+              >
+                + Добавить
+              </button>
+            </div>
+            <div class="phone-rows">
+              @for (phone of form.phones; track $index) {
+                <div class="phone-row">
+                  <input
+                    data-testid="edit-phone-label"
+                    type="text"
+                    autocomplete="off"
+                    placeholder="Метка"
+                    [value]="phone.label"
+                    (input)="setPhone($index, 'label', $any($event.target).value)"
+                  />
+                  <input
+                    data-testid="edit-phone-number"
+                    type="text"
+                    autocomplete="off"
+                    placeholder="Номер"
+                    [value]="phone.number"
+                    (input)="setPhone($index, 'number', $any($event.target).value)"
+                  />
+                  <button
+                    data-testid="edit-phone-remove"
+                    type="button"
+                    class="icon"
+                    aria-label="Удалить телефон"
+                    (click)="removePhone($index)"
+                  >
+                    ×
+                  </button>
+                </div>
+              }
+            </div>
+          </div>
+
+          @if (editorError()) {
+            <div data-testid="edit-error" class="error">{{ editorError() }}</div>
+          }
+        </div>
+
+        <div class="editor-actions">
+          <button data-testid="edit-cancel" type="button" (click)="cancelEdit()">Отмена</button>
+          <button data-testid="edit-save" type="submit" class="primary">Сохранить</button>
+        </div>
+      </form>
+    </div>
+  }
 </div>

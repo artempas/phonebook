@@ -7,57 +7,89 @@ import {
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
+import { buildXlsx } from '../src/main/testing/xlsx-fixture';
 
 export interface LaunchedApp {
   app: ElectronApplication;
   userDataDir: string;
 }
 
-export type LaunchOptions = { seedCache: boolean };
+export type LaunchOptions = {
+  seedCache: boolean;
+  /** Подложить настоящий .xlsx и указать на него sourcePath в настройках. */
+  seedSourceXlsx?: boolean;
+  /** Добавить в кэш ручную правку и удаление — для сценариев реимпорта. */
+  seedLocalChanges?: boolean;
+};
 
 async function launch(options: LaunchOptions): Promise<LaunchedApp> {
   const userDataDir = mkdtempSync(join(tmpdir(), 'phonebook-e2e-'));
 
+  const sourcePath = options.seedSourceXlsx
+    ? join(userDataDir, 'source.xlsx')
+    : 'C:\\seed.xlsx';
+
+  if (options.seedSourceXlsx) {
+    writeFileSync(
+      sourcePath,
+      buildXlsx([
+        {
+          name: 'Контакты',
+          rows: [
+            ['Ф.И.О.', 'Должность', 'Внутренний'],
+            ['Иванов Иван', 'Бухгалтер', '12-46'],
+            ['Петров Пётр', 'Инженер', '12-47'],
+          ],
+        },
+      ])
+    );
+  }
+
   if (options.seedCache) {
     mkdirSync(userDataDir, { recursive: true });
+    const contacts = [
+      {
+        id: '1',
+        fullName: 'Иванов Иван',
+        position: 'Бухгалтер',
+        division: 'Административная дирекция',
+        department: 'Бухгалтерия',
+        phones: [{ label: 'Внутренний', number: '12-46' }],
+      },
+      {
+        id: '2',
+        fullName: 'Королёв Пётр',
+        position: 'Инженер',
+        division: 'Дирекция по разработке',
+        department: 'Отдел бэкенда',
+        phones: [{ label: 'Мобильный', number: '+7 900 765-43-21' }],
+      },
+      {
+        id: '3',
+        fullName: 'Сидоров Алексей',
+        position: 'Аналитик',
+        division: 'Дирекция по продажам',
+        department: 'Отдел продаж',
+        phones: [],
+      },
+    ];
     writeFileSync(
       join(userDataDir, 'contacts.json'),
       JSON.stringify({
-        schemaVersion: 1,
+        schemaVersion: 2,
         importedAt: new Date().toISOString(),
-        sourcePath: 'C:\\seed.xlsx',
-        contacts: [
-          {
-            id: '1',
-            fullName: 'Иванов Иван',
-            position: 'Бухгалтер',
-            division: 'Административная дирекция',
-            department: 'Бухгалтерия',
-            phones: [{ label: 'Внутренний', number: '12-46' }],
-          },
-          {
-            id: '2',
-            fullName: 'Королёв Пётр',
-            position: 'Инженер',
-            division: 'Дирекция по разработке',
-            department: 'Отдел бэкенда',
-            phones: [{ label: 'Мобильный', number: '+7 900 765-43-21' }],
-          },
-          {
-            id: '3',
-            fullName: 'Сидоров Алексей',
-            position: 'Аналитик',
-            division: 'Дирекция по продажам',
-            department: 'Отдел продаж',
-            phones: [],
-          },
-        ],
+        sourcePath,
+        contacts,
+        overrides: options.seedLocalChanges
+          ? [{ ...contacts[0], position: 'Главный бухгалтер' }]
+          : [],
+        deletedIds: options.seedLocalChanges ? ['3'] : [],
       }),
       'utf-8'
     );
     writeFileSync(
       join(userDataDir, 'settings.json'),
-      JSON.stringify({ hotkey: 'Ctrl+Shift+F12', autostart: false, sourcePath: 'C:\\seed.xlsx' }),
+      JSON.stringify({ hotkey: 'Ctrl+Shift+F12', autostart: false, sourcePath }),
       'utf-8'
     );
   }

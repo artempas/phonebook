@@ -1,7 +1,11 @@
 import { app, dialog, globalShortcut } from 'electron';
 import { join } from 'path';
 import { AppContext } from './app-context';
-import { registerIpcHandlers, showImportDuplicates } from './ipc-handlers';
+import {
+  importWithLocalChangesChoice,
+  registerIpcHandlers,
+  showImportDuplicates,
+} from './ipc-handlers';
 import { ContactWindow } from './contact-window';
 import { DuplicatesWindow } from './duplicates-window';
 import { PopupWindow } from './popup-window';
@@ -9,7 +13,7 @@ import { SetupWindow } from './setup-window';
 import { TrayMenu } from './tray-menu';
 import { importContacts } from './excel-importer';
 import { planStartup } from './startup-policy';
-import { IPC_CHANNELS, type SetupMode } from '../shared/ipc';
+import { IPC_CHANNELS, IMPORT_CANCELLED_ERROR, type SetupMode } from '../shared/ipc';
 import type { Contact } from '../shared/contact';
 
 const isDev = !app.isPackaged;
@@ -77,7 +81,12 @@ function bootstrap(): void {
               openSettings('settings');
               return;
             }
-            const result = await context.runImport(sourcePath);
+            const result = await importWithLocalChangesChoice(context, sourcePath, null);
+            if (!result.ok && result.error === IMPORT_CANCELLED_ERROR) {
+              // Пользователь сам отказался от импорта на вопрос о правках —
+              // уведомление о «сбое» здесь было бы неуместно.
+              return;
+            }
             notify(
               'Адресная книга',
               result.ok

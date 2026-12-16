@@ -13,6 +13,10 @@ const api: PhonebookApi = {
     ipcRenderer.invoke(IPC_CHANNELS.saveSettings, settings),
   pickSourceFile: (): Promise<ImportResult> => ipcRenderer.invoke(IPC_CHANNELS.pickSourceFile),
   reimport: (): Promise<ImportResult> => ipcRenderer.invoke(IPC_CHANNELS.reimport),
+  updateContact: (contact: Contact): Promise<SaveResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.updateContact, contact),
+  deleteContact: (id: string): Promise<SaveResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.deleteContact, id),
   tryHotkey: (accelerator: string): Promise<boolean> =>
     ipcRenderer.invoke(IPC_CHANNELS.tryHotkey, accelerator),
   getSetupMode: (): Promise<SetupMode> => ipcRenderer.invoke(IPC_CHANNELS.getSetupMode),

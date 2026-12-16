@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import {
   test,
   expect,
@@ -326,4 +328,173 @@ test('collapsed rows show the internal number and the focused row does not', asy
 
   const collapsed = window.locator('[data-testid="result-row"]:not(.focused)').first();
   await expect(collapsed.locator('[data-testid="row-number"]')).toBeVisible();
+});
+
+test('enter opens the editor and saving persists the edit as an overlay', async ({ launchApp }) => {
+  const { app, userDataDir } = await launchApp({ seedCache: true });
+  await app.firstWindow();
+  await showPopup(app);
+  const window = await windowByTestId(app, 'search-input');
+
+  await window.getByTestId('search-input').fill('королев');
+  await expect(window.getByTestId('result-row')).toHaveCount(1);
+  await window.getByTestId('search-input').press('Enter');
+
+  const editor = window.getByTestId('contact-editor');
+  await expect(editor).toBeVisible();
+  await expect(window.getByTestId('edit-full-name')).toBeFocused();
+  await window.getByTestId('edit-full-name').fill('Королёв Пётр Сергеевич');
+  await window.getByTestId('edit-position').fill('Ведущий инженер');
+  await window.getByTestId('edit-phone-add').click();
+  await window.getByTestId('edit-phone-number').nth(0).fill('+7 900 111-22-33');
+  await window.getByTestId('edit-phone-number').nth(1).fill('12-47');
+  await window.getByTestId('edit-save').click();
+
+  await expect(editor).toHaveCount(0);
+  await expect(window.getByTestId('search-input')).toBeFocused();
+  const focused = window.locator('[data-testid="result-row"].focused');
+  await expect(focused).toContainText('Королёв Пётр Сергеевич');
+  await expect(focused.locator('[data-testid="row-phones"]')).toContainText('+7 900 111-22-33');
+  await expect(focused.locator('[data-testid="row-phones"]')).toContainText('12-47');
+
+  const cached = JSON.parse(readFileSync(join(userDataDir, 'contacts.json'), 'utf-8'));
+  expect(cached.overrides).toHaveLength(1);
+  expect(cached.overrides[0].fullName).toBe('Королёв Пётр Сергеевич');
+  expect(cached.overrides[0].phones).toEqual([
+    { label: 'Мобильный', number: '+7 900 111-22-33' },
+    { label: '', number: '12-47' },
+  ]);
+  // Снимок импорта при правке не переписывается — иначе при реимпорте
+  // нечего было бы «сбрасывать».
+  expect(cached.contacts.find((contact: { id: string }) => contact.id === '2').fullName).toBe(
+    'Королёв Пётр'
+  );
+});
+
+test('cancelling the editor leaves the contact unchanged', async ({ launchApp }) => {
+  const { app } = await launchApp({ seedCache: true });
+  await app.firstWindow();
+  await showPopup(app);
+  const window = await windowByTestId(app, 'search-input');
+
+  await window.getByTestId('search-input').fill('королев');
+  await window.getByTestId('search-input').press('Enter');
+  await window.getByTestId('edit-full-name').fill('Другое Имя');
+  // Escape в форме закрывает только её, панель остаётся на экране.
+  await window.getByTestId('edit-full-name').press('Escape');
+
+  await expect(window.getByTestId('contact-editor')).toHaveCount(0);
+  await expect(window.getByTestId('search-input')).toBeFocused();
+  await expect(anyWindowVisible(app)).resolves.toBe(true);
+
+  // Кнопка «Отмена» делает то же самое.
+  await window.getByTestId('search-input').press('Enter');
+  await window.getByTestId('edit-cancel').click();
+  await expect(window.getByTestId('contact-editor')).toHaveCount(0);
+  await expect(window.locator('[data-testid="result-row"].focused')).toContainText('Королёв Пётр');
+});
+
+test('contact actions are hidden behind a three-dot menu', async ({ launchApp }) => {
+  const { app } = await launchApp({ seedCache: true });
+  await app.firstWindow();
+  await showPopup(app);
+  const window = await windowByTestId(app, 'search-input');
+
+  await window.getByTestId('search-input').fill('королев');
+  await expect(window.getByTestId('result-row')).toHaveCount(1);
+
+  // Действий в самой строке нет: только «⋯» в её правом верхнем углу.
+  await expect(window.getByTestId('edit-contact')).toHaveCount(0);
+  await expect(window.getByTestId('delete-contact')).toHaveCount(0);
+
+  await window.getByTestId('contact-menu').click();
+  const menu = window.getByTestId('contact-menu-list');
+  await expect(menu).toBeVisible();
+  await expect(window.getByTestId('edit-contact')).toHaveText('Изменить');
+  await expect(window.getByTestId('delete-contact')).toHaveText('Удалить');
+  // Фокус сразу в меню — стрелки и Enter работают без мыши.
+  await expect(window.getByTestId('edit-contact')).toBeFocused();
+
+  // Escape убирает только меню, панель остаётся на экране.
+  await window.getByTestId('edit-contact').press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(window.getByTestId('search-input')).toBeFocused();
+  await expect(anyWindowVisible(app)).resolves.toBe(true);
+
+  // Клик мимо меню тоже его закрывает.
+  await window.getByTestId('contact-menu').click();
+  await expect(menu).toBeVisible();
+  await window.getByTestId('search-input').click();
+  await expect(menu).toHaveCount(0);
+});
+
+test('deleting a contact asks for confirmation and records the deletion', async ({ launchApp }) => {
+  const { app, userDataDir } = await launchApp({ seedCache: true });
+  await app.firstWindow();
+  await showPopup(app);
+  const window = await windowByTestId(app, 'search-input');
+
+  await window.getByTestId('search-input').fill('сидоров');
+  await expect(window.getByTestId('result-row')).toHaveCount(1);
+
+  await window.getByTestId('contact-menu').click();
+  await window.getByTestId('delete-contact').click();
+  await expect(window.getByTestId('delete-confirm-row')).toBeVisible();
+  await expect(window.getByTestId('delete-confirm')).toBeFocused();
+  await window.getByTestId('delete-confirm').click();
+
+  await expect(window.getByTestId('result-row')).toHaveCount(0);
+  await expect(window.getByTestId('empty-state')).toBeVisible();
+
+  const cached = JSON.parse(readFileSync(join(userDataDir, 'contacts.json'), 'utf-8'));
+  expect(cached.deletedIds).toEqual(['3']);
+  expect(cached.contacts.map((contact: { id: string }) => contact.id)).toEqual(['1', '2', '3']);
+});
+
+test('reimport asks about local changes and can cancel or reset them', async ({ launchApp }) => {
+  const { app, userDataDir } = await launchApp({
+    seedCache: true,
+    seedSourceXlsx: true,
+    seedLocalChanges: true,
+  });
+  await app.firstWindow();
+  const window = await windowByTestId(app, 'search-input');
+
+  // Подменяем нативный диалог в main: Playwright не умеет нажимать его кнопки,
+  // а проверить надо именно развилку «сохранить/сбросить/отмена».
+  await app.evaluate(({ dialog }) => {
+    (globalThis as Record<string, unknown>).__askedMessage = '';
+    (dialog as any).showMessageBox = async (...args: any[]) => {
+      const options = args[args.length - 1];
+      (globalThis as Record<string, unknown>).__askedMessage = options?.message ?? '';
+      // Отмена: ни книга, ни правки не должны измениться.
+      return { response: 2, checkboxChecked: false };
+    };
+  });
+
+  const cancelled = await window.evaluate(() => (window as any).phonebook.reimport());
+  expect(cancelled).toEqual({ ok: false, error: 'Импорт отменён' });
+  expect(await app.evaluate(() => (globalThis as Record<string, unknown>).__askedMessage)).toBe(
+    'В книге есть ручные изменения'
+  );
+
+  const afterCancel = JSON.parse(readFileSync(join(userDataDir, 'contacts.json'), 'utf-8'));
+  expect(afterCancel.overrides).toHaveLength(1);
+  expect(afterCancel.deletedIds).toEqual(['3']);
+
+  // Сброс: импорт заменяет книгу и выбрасывает наложенный слой правок.
+  await app.evaluate(({ dialog }) => {
+    (dialog as any).showMessageBox = async () => ({ response: 1, checkboxChecked: false });
+  });
+
+  const reset = await window.evaluate(() => (window as any).phonebook.reimport());
+  expect(reset.ok).toBe(true);
+
+  const afterReset = JSON.parse(readFileSync(join(userDataDir, 'contacts.json'), 'utf-8'));
+  expect(afterReset.overrides).toEqual([]);
+  expect(afterReset.deletedIds).toEqual([]);
+  expect(afterReset.contacts.map((contact: { fullName: string }) => contact.fullName)).toEqual([
+    'Иванов Иван',
+    'Петров Пётр',
+  ]);
 });

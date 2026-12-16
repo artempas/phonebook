@@ -1,10 +1,14 @@
-import { dialog, ipcMain, BrowserWindow } from 'electron';
+import { dialog, ipcMain, BrowserWindow, type MessageBoxOptions } from 'electron';
 import {
+  IMPORT_CANCELLED_ERROR,
   IPC_CHANNELS,
   type AddContactResult,
   type ImportResult,
+  type LocalChangesChoice,
   type SaveResult,
+  type SetupMode,
 } from '../shared/ipc';
+import type { Contact } from '../shared/contact';
 import type { Settings } from '../shared/settings';
 import type { AppContext } from './app-context';
 import type { ContactWindow } from './contact-window';
@@ -111,6 +115,64 @@ export function handleHide(
   // Иначе — нераспознанный отправитель: игнорируем.
 }
 
+/** Порядок кнопок диалога фиксирован: Сохранить, Сбросить, Отмена. */
+export function localChangesChoiceFromResponse(response: number): LocalChangesChoice {
+  if (response === 0) {
+    return 'keep';
+  }
+  return response === 1 ? 'reset' : 'cancel';
+}
+
+/**
+ * Спрашивает, что делать с ручными правками при импорте. Без окна-владельца
+ * (импорт из трея) диалог всё равно показывается — модальность здесь не
+ * обязательна, а молча стереть правки нельзя.
+ */
+export async function askAboutLocalChanges(
+  owner: BrowserWindow | null,
+  count: number
+): Promise<LocalChangesChoice> {
+  const options: MessageBoxOptions = {
+    type: 'question',
+    title: 'Адресная книга',
+    message: 'В книге есть ручные изменения',
+    detail:
+      `Изменено или удалено контактов: ${count}. Сохранить эти изменения после импорта?\n\n` +
+      'Если сохранить, ваши правки останутся поверх новых данных из файла, а удалённые ' +
+      'контакты — скрытыми.',
+    buttons: ['Сохранить изменения', 'Сбросить', 'Отмена'],
+    defaultId: 0,
+    cancelId: 2,
+    noLink: true,
+  };
+
+  const result = owner
+    ? await dialog.showMessageBox(owner, options)
+    : await dialog.showMessageBox(options);
+  return localChangesChoiceFromResponse(result.response);
+}
+
+/**
+ * Общий путь импорта для панели настроек и трея: если в книге есть правки,
+ * сначала спрашиваем, сохранять ли их, и только потом трогаем кэш. Отмена
+ * оставляет и книгу, и правки ровно как были.
+ */
+export async function importWithLocalChangesChoice(
+  context: Pick<AppContext, 'hasLocalChanges' | 'localChangesCount' | 'runImport'>,
+  sourcePath: string,
+  owner: BrowserWindow | null
+): Promise<ImportResult> {
+  let keepLocalChanges = true;
+  if (context.hasLocalChanges) {
+    const choice = await askAboutLocalChanges(owner, context.localChangesCount);
+    if (choice === 'cancel') {
+      return { ok: false, error: IMPORT_CANCELLED_ERROR };
+    }
+    keepLocalChanges = choice === 'keep';
+  }
+  return context.runImport(sourcePath, { keepLocalChanges });
+}
+
 export function registerIpcHandlers(deps: IpcDeps): void {
   const { context, popup, setup, contactForm, duplicates } = deps;
 
@@ -132,6 +194,14 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     return result;
   });
 
+  ipcMain.handle(IPC_CHANNELS.updateContact, (_event, contact: Contact): SaveResult =>
+    context.updateContact(contact)
+  );
+
+  ipcMain.handle(IPC_CHANNELS.deleteContact, (_event, id: string): SaveResult =>
+    context.deleteContact(id)
+  );
+
   ipcMain.handle(IPC_CHANNELS.tryHotkey, (_event, accelerator: string) =>
     context.hotkeys.test(accelerator)
   );
@@ -152,17 +222,21 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     if (result.canceled || result.filePaths.length === 0) {
       return { ok: false, error: 'Выбор файла отменён' };
     }
-    const importResult = await context.runImport(result.filePaths[0]);
+    const importResult = await importWithLocalChangesChoice(context, result.filePaths[0], owner);
     showImportDuplicates(importResult, duplicates);
     return importResult;
   });
 
-  ipcMain.handle(IPC_CHANNELS.reimport, async (): Promise<ImportResult> => {
+  ipcMain.handle(IPC_CHANNELS.reimport, async (event): Promise<ImportResult> => {
     const { sourcePath } = context.settings.load();
     if (sourcePath.length === 0) {
       return { ok: false, error: 'Файл-источник ещё не выбран' };
     }
-    const importResult = await context.runImport(sourcePath);
+    const importResult = await importWithLocalChangesChoice(
+      context,
+      sourcePath,
+      BrowserWindow.fromWebContents(event.sender)
+    );
     showImportDuplicates(importResult, duplicates);
     return importResult;
   });

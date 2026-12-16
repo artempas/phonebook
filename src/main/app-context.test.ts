@@ -10,6 +10,15 @@ const DEMO: Contact[] = [
   { id: 'a', fullName: 'Иванов Иван', position: '', division: '', department: '', phones: [] },
 ];
 
+const PETROV: Contact = {
+  id: 'b',
+  fullName: 'Петров Пётр',
+  position: '',
+  division: '',
+  department: '',
+  phones: [],
+};
+
 function shortcuts(): ShortcutApi {
   const registered = new Set<string>();
   return {
@@ -36,6 +45,13 @@ describe('AppContext', () => {
       importer,
       setAutostart: () => {},
     });
+
+  const importedContext = async (): Promise<AppContext> => {
+    const context = makeContext();
+    context.initialize();
+    await context.runImport(join(dir, 'book.xlsx'));
+    return context;
+  };
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'phonebook-ctx-'));
@@ -93,7 +109,9 @@ describe('AppContext', () => {
     context.initialize();
     await context.runImport(join(dir, 'book.xlsx'));
 
-    const emptyImport = await context.runImport(join(dir, 'empty.xlsx'), async () => []);
+    const emptyImport = await context.runImport(join(dir, 'empty.xlsx'), {
+      importer: async () => [],
+    });
     expect(emptyImport.ok).toBe(false);
     expect(context.contacts).toEqual(DEMO);
   });
@@ -130,19 +148,21 @@ describe('AppContext', () => {
     const listener = vi.fn();
     context.onContactsChanged(listener);
 
-    const NEW: Contact[] = [
-      { id: 'b', fullName: 'Петров Пётр', position: '', division: '', department: '', phones: [] },
-    ];
+    const NEW: Contact[] = [PETROV];
 
-    await expect(context.runImport(join(dir, 'book2.xlsx'), async () => NEW)).resolves.toMatchObject(
-      { ok: false }
-    );
+    await expect(
+      context.runImport(join(dir, 'book2.xlsx'), { importer: async () => NEW })
+    ).resolves.toMatchObject({ ok: false });
     expect(context.contacts).toEqual(DEMO);
     expect(listener).not.toHaveBeenCalled();
 
     // Настройки пишутся раньше кэша, поэтому их сбой не должен успеть
     // тронуть кэш-файл: на диске всё ещё должен лежать прежний импорт.
-    expect(context.repository.load()).toEqual({ status: 'ok', contacts: DEMO });
+    expect(context.repository.load()).toEqual({
+      status: 'ok',
+      contacts: DEMO,
+      changes: { overrides: [], deletedIds: [] },
+    });
   });
 
   it('adds a manual contact, persists it and publishes the whole book', async () => {
@@ -261,13 +281,258 @@ describe('AppContext', () => {
     const listener = vi.fn();
     context.onContactsChanged(listener);
 
-    const NEW: Contact[] = [
-      { id: 'b', fullName: 'Петров Пётр', position: '', division: '', department: '', phones: [] },
-    ];
+    const NEW: Contact[] = [PETROV];
 
-    const result = await context.runImport(join(dir, 'book2.xlsx'), async () => NEW);
+    const result = await context.runImport(join(dir, 'book2.xlsx'), {
+      importer: async () => NEW,
+    });
     expect(result.ok).toBe(false);
     expect(context.contacts).toEqual(DEMO);
     expect(listener).not.toHaveBeenCalled();
+  });
+
+  describe('editing contacts', () => {
+    it('updates a contact, notifies subscribers and persists the edit as an overlay', async () => {
+      const context = await importedContext();
+      const listener = vi.fn();
+      context.onContactsChanged(listener);
+
+      const edited: Contact = {
+        ...DEMO[0],
+        fullName: 'Иванов Иван Иванович',
+        phones: [{ label: 'Внутренний', number: '99-99' }],
+      };
+
+      expect(context.updateContact(edited)).toEqual({ ok: true });
+      expect(context.contacts).toEqual([edited]);
+      expect(listener).toHaveBeenCalledWith([edited]);
+      expect(context.hasLocalChanges).toBe(true);
+      expect(context.localChangesCount).toBe(1);
+
+      // Снимок импорта остаётся нетронутым — именно он понадобится, чтобы
+      // «сбросить» правки при реимпорте.
+      expect(context.repository.load()).toEqual({
+        status: 'ok',
+        contacts: DEMO,
+        changes: { overrides: [edited], deletedIds: [] },
+      });
+    });
+
+    it('trims user input before storing it', async () => {
+      const context = await importedContext();
+
+      expect(
+        context.updateContact({
+          ...DEMO[0],
+          fullName: '  Иванов   Иван ',
+          position: ' Бухгалтер ',
+          phones: [{ label: ' Внутренний ', number: ' 12-46 ' }],
+        })
+      ).toEqual({ ok: true });
+
+      expect(context.contacts[0]).toEqual({
+        ...DEMO[0],
+        fullName: 'Иванов Иван',
+        position: 'Бухгалтер',
+        phones: [{ label: 'Внутренний', number: '12-46' }],
+      });
+    });
+
+    it('rejects an edit without a full name and leaves the contact untouched', async () => {
+      const context = await importedContext();
+
+      expect(context.updateContact({ ...DEMO[0], fullName: '   ' })).toEqual({
+        ok: false,
+        error: 'Укажите ФИО',
+      });
+      expect(context.contacts).toEqual(DEMO);
+      expect(context.hasLocalChanges).toBe(false);
+    });
+
+    it('rejects a malformed payload from IPC without throwing', async () => {
+      const context = await importedContext();
+
+      expect(context.updateContact({ id: 'a' } as Contact)).toEqual({
+        ok: false,
+        error: 'Некорректный контакт',
+      });
+      expect(context.contacts).toEqual(DEMO);
+    });
+
+    it('rejects an edit of a contact that is not in the book', async () => {
+      const context = await importedContext();
+
+      expect(context.updateContact({ ...DEMO[0], id: 'missing' })).toEqual({
+        ok: false,
+        error: 'Контакт не найден',
+      });
+      expect(context.contacts).toEqual(DEMO);
+    });
+
+    it('keeps the previous state when the cache write fails', async () => {
+      const context = await importedContext();
+      // Тот же приём, что и в тесте импорта: запись идёт через .tmp-файл.
+      mkdirSync(join(dir, 'contacts.json.tmp'));
+
+      const edited: Contact = { ...DEMO[0], fullName: 'Иванов Иван Иванович' };
+      expect(context.updateContact(edited)).toMatchObject({ ok: false });
+      expect(context.contacts).toEqual(DEMO);
+      expect(context.hasLocalChanges).toBe(false);
+    });
+
+    it('restores edits from the cache after a restart', async () => {
+      const context = await importedContext();
+      const edited: Contact = { ...DEMO[0], position: 'Главный бухгалтер' };
+      context.updateContact(edited);
+
+      const reopened = makeContext();
+      expect(reopened.initialize()).toBe('ready');
+      expect(reopened.contacts).toEqual([edited]);
+      expect(reopened.localChangesCount).toBe(1);
+    });
+
+    it('edits a manually added contact in its own file, not in the import cache', async () => {
+      const context = await importedContext();
+      const added = context.addContact({ fullName: 'Петров Пётр', phones: [] });
+      if (!added.ok) {
+        throw new Error(added.error);
+      }
+
+      const edited: Contact = { ...added.contact, position: 'Слесарь' };
+      expect(context.updateContact(edited)).toEqual({ ok: true });
+
+      expect(context.contacts).toEqual([...DEMO, edited]);
+      expect(context.manual.load()).toEqual([edited]);
+      // Кэш книги и слой правок не трогаются: ручной контакт живёт отдельно.
+      expect(context.hasLocalChanges).toBe(false);
+      expect(context.repository.load()).toEqual({
+        status: 'ok',
+        contacts: DEMO,
+        changes: { overrides: [], deletedIds: [] },
+      });
+    });
+  });
+
+  describe('deleting contacts', () => {
+    it('hides the contact, notifies subscribers and survives a restart', async () => {
+      const context = await importedContext();
+      const listener = vi.fn();
+      context.onContactsChanged(listener);
+
+      expect(context.deleteContact('a')).toEqual({ ok: true });
+      expect(context.contacts).toEqual([]);
+      expect(listener).toHaveBeenCalledWith([]);
+      expect(context.hasLocalChanges).toBe(true);
+
+      const reopened = makeContext();
+      expect(reopened.initialize()).toBe('ready');
+      expect(reopened.contacts).toEqual([]);
+    });
+
+    it('rejects an unknown id', async () => {
+      const context = await importedContext();
+      expect(context.deleteContact('missing')).toEqual({
+        ok: false,
+        error: 'Контакт не найден',
+      });
+      expect(context.contacts).toEqual(DEMO);
+    });
+
+    it('drops a previously stored edit when the contact is deleted', async () => {
+      const context = await importedContext();
+      context.updateContact({ ...DEMO[0], position: 'Главный бухгалтер' });
+      context.deleteContact('a');
+
+      expect(context.contacts).toEqual([]);
+      expect(context.repository.load()).toEqual({
+        status: 'ok',
+        contacts: DEMO,
+        changes: { overrides: [], deletedIds: ['a'] },
+      });
+    });
+
+    it('deletes a manually added contact from its own file, not via deletedIds', async () => {
+      const context = await importedContext();
+      const added = context.addContact({ fullName: 'Петров Пётр', phones: [] });
+      if (!added.ok) {
+        throw new Error(added.error);
+      }
+
+      expect(context.deleteContact(added.contact.id)).toEqual({ ok: true });
+      expect(context.contacts).toEqual(DEMO);
+      expect(context.manual.load()).toEqual([]);
+      expect(context.hasLocalChanges).toBe(false);
+
+      // И после перезапуска контакт не возвращается.
+      const reopened = makeContext();
+      expect(reopened.initialize()).toBe('ready');
+      expect(reopened.contacts).toEqual(DEMO);
+    });
+  });
+
+  describe('reimport with local changes', () => {
+    it('keeps edits by default and re-applies them to the fresh import', async () => {
+      const context = await importedContext();
+      const edited: Contact = { ...DEMO[0], position: 'Главный бухгалтер' };
+      context.updateContact(edited);
+
+      const fresh: Contact[] = [{ ...DEMO[0], position: 'Бухгалтер' }];
+      const result = await context.runImport(join(dir, 'book.xlsx'), {
+        importer: async () => fresh,
+      });
+
+      expect(result.ok).toBe(true);
+      expect(context.contacts).toEqual([edited]);
+      expect(context.hasLocalChanges).toBe(true);
+    });
+
+    it('keeps deletions by default', async () => {
+      const context = await importedContext();
+      context.deleteContact('a');
+
+      await context.runImport(join(dir, 'book.xlsx'), { importer: async () => DEMO });
+
+      expect(context.contacts).toEqual([]);
+      expect(context.localChangesCount).toBe(1);
+    });
+
+    it('drops local changes when the user chooses to reset them', async () => {
+      const context = await importedContext();
+      context.updateContact({ ...DEMO[0], position: 'Главный бухгалтер' });
+
+      const fresh: Contact[] = [{ ...DEMO[0], position: 'Бухгалтер' }];
+      await context.runImport(join(dir, 'book.xlsx'), {
+        importer: async () => fresh,
+        keepLocalChanges: false,
+      });
+
+      expect(context.contacts).toEqual(fresh);
+      expect(context.hasLocalChanges).toBe(false);
+      expect(context.repository.load()).toEqual({
+        status: 'ok',
+        contacts: fresh,
+        changes: { overrides: [], deletedIds: [] },
+      });
+    });
+
+    it('prunes edits whose contact disappeared from the new book', async () => {
+      const context = await importedContext();
+      context.updateContact({ ...DEMO[0], position: 'Главный бухгалтер' });
+
+      await context.runImport(join(dir, 'book.xlsx'), { importer: async () => [PETROV] });
+
+      expect(context.contacts).toEqual([PETROV]);
+      expect(context.hasLocalChanges).toBe(false);
+    });
+
+    it('prunes deletions whose contact disappeared from the new book', async () => {
+      const context = await importedContext();
+      context.deleteContact('a');
+
+      await context.runImport(join(dir, 'book.xlsx'), { importer: async () => [PETROV] });
+
+      expect(context.contacts).toEqual([PETROV]);
+      expect(context.hasLocalChanges).toBe(false);
+    });
   });
 });

@@ -18,6 +18,7 @@ describe('IPC_CHANNELS', () => {
       [
         'addContact',
         'contactsChanged',
+        'deleteContact',
         'focusAndSelect',
         'getContactFormName',
         'getContacts',
@@ -30,6 +31,7 @@ describe('IPC_CHANNELS', () => {
         'reimport',
         'saveSettings',
         'tryHotkey',
+        'updateContact',
       ].sort()
     );
   });

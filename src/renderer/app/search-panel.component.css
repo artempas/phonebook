@@ -11,6 +11,8 @@
   border: 0.5px solid var(--border);
   border-radius: 12px;
   overflow: hidden;
+  /* Якорь для формы правки, которая накрывает панель целиком. */
+  position: relative;
 }
 
 .query-row {
@@ -69,6 +71,7 @@
 }
 
 .row {
+  position: relative;
   padding: 9px 16px 9px 18px;
   cursor: default;
 }
@@ -83,6 +86,38 @@
   display: flex;
   align-items: baseline;
   gap: 12px;
+}
+
+.row.focused .head {
+  /* Место под кнопку «⋯», чтобы длинное имя не уезжало под неё. */
+  padding-right: 30px;
+}
+
+.kebab {
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+.kebab:hover,
+.kebab[aria-expanded='true'] {
+  background: var(--bg-focus);
+  color: var(--text);
+}
+
+.kebab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
 }
 
 .name {
@@ -130,6 +165,76 @@
   color: var(--text-3);
 }
 
+.confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.confirm-text {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.confirm button {
+  background: transparent;
+  border: 0.5px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 12px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.confirm button:hover {
+  color: var(--text);
+  background: var(--bg-focus);
+}
+
+.confirm .danger {
+  color: #e24b4a;
+}
+
+/* --- Меню действий ----------------------------------------------------- */
+
+.contact-menu {
+  position: fixed;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 148px;
+  padding: 4px;
+  background: var(--bg);
+  border: 0.5px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
+}
+
+.contact-menu button {
+  background: transparent;
+  border: none;
+  border-radius: 5px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  text-align: left;
+  padding: 6px 9px;
+  cursor: pointer;
+}
+
+.contact-menu button:hover,
+.contact-menu button:focus-visible {
+  background: var(--bg-focus);
+  outline: none;
+}
+
+.contact-menu .danger {
+  color: #e24b4a;
+}
+
 .empty {
   display: flex;
   flex-direction: column;
@@ -157,6 +262,13 @@
   color: var(--text);
 }
 
+.notice {
+  padding: 7px 16px;
+  border-top: 0.5px solid var(--hairline);
+  color: #e24b4a;
+  font-size: 12px;
+}
+
 .help-row {
   display: flex;
   justify-content: center;
@@ -168,5 +280,157 @@
 
 .help-item {
   color: var(--text-3);
+  font-size: 12px;
+}
+
+/* --- Форма правки ------------------------------------------------------ */
+
+.editor-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  padding: 16px;
+  background: var(--bg);
+}
+
+.editor {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.editor-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.editor-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 7px;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rail) transparent;
+}
+
+.editor-body::-webkit-scrollbar {
+  width: 10px;
+}
+
+.editor-body::-webkit-scrollbar-thumb {
+  background: var(--rail);
+  border-radius: 999px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.field-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.field-label {
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.editor input[type='text'] {
+  width: 100%;
+  background: var(--bg-focus);
+  border: 0.5px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  padding: 6px 9px;
+  outline: none;
+}
+
+.editor input[type='text']::placeholder {
+  color: var(--text-3);
+}
+
+.editor input[type='text']:focus {
+  border-color: var(--accent);
+}
+
+.phone-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.phone-row {
+  display: grid;
+  grid-template-columns: 110px 1fr 28px;
+  gap: 6px;
+  align-items: center;
+}
+
+.phone-row .icon {
+  background: transparent;
+  border: 0.5px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-3);
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1;
+  padding: 5px 0;
+  cursor: pointer;
+}
+
+.phone-row .icon:hover {
+  color: #e24b4a;
+}
+
+.add-phone {
+  background: transparent;
+  border: none;
+  color: var(--accent);
+  font-family: inherit;
+  font-size: 12px;
+  padding: 0;
+  cursor: pointer;
+}
+
+.editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 0.5px solid var(--hairline);
+}
+
+.editor-actions button {
+  background: transparent;
+  border: 0.5px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  padding: 7px 14px;
+  cursor: pointer;
+}
+
+.editor-actions .primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.error {
+  color: #e24b4a;
   font-size: 12px;
 }

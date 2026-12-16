@@ -17,7 +17,8 @@ Standalone desktop-приложение для просмотра и поиск�
 - До ~2000 контактов. Всё помещается в память, хранилище и индексы не нужны.
 - Три платформы: Windows, Linux, macOS.
 - Приложение работает автономно: сеть не используется.
-- Данные только читаются. Редактирование контактов из приложения не предусмотрено.
+- Данные приходят из Excel; ручные правки и удаления хранятся наложением поверх
+  импорта (см. `2026-12-16-phonebook-contact-editing.md`).
 
 ## Модель данных
 
@@ -91,6 +92,8 @@ interface Contact {
 - `getSettings(): Promise<Settings>`
 - `saveSettings(s: Settings): Promise<SaveResult>`
 - `pickSourceFile(): Promise<ImportResult>`
+- `updateContact(c: Contact): Promise<SaveResult>`
+- `deleteContact(id: string): Promise<SaveResult>`
 - `tryHotkey(accelerator: string): Promise<boolean>`
 - `onContactsChanged(cb: (contacts: Contact[]) => void): void`
 - `onFocusAndSelect(cb: () => void): void`
@@ -360,7 +363,8 @@ src/
 
 ## Явно вне объёма
 
-- Редактирование контактов.
+- Редактирование контактов — добавлено позже, см.
+  `2026-12-16-phonebook-contact-editing.md`.
 - Копирование номера в буфер, `tel:`-ссылки.
 - Дерево оргструктуры как отдельный способ навигации.
 - Поиск по номерам телефонов.

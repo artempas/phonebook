@@ -1,5 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
-import { applySettings, handleHide, showImportDuplicates } from './ipc-handlers';
+import {
+  applySettings,
+  handleHide,
+  importWithLocalChangesChoice,
+  localChangesChoiceFromResponse,
+  showImportDuplicates,
+} from './ipc-handlers';
 import type { Settings } from '../shared/settings';
 import type { ImportResult } from '../shared/ipc';
 import type { HotkeyService } from './hotkey-service';
@@ -141,6 +147,38 @@ describe('showImportDuplicates', () => {
     const { duplicates, open } = fakeDuplicatesWindow();
     showImportDuplicates({ ok: false, error: 'nope' }, duplicates);
     expect(open).not.toHaveBeenCalled();
+  });
+});
+
+describe('localChangesChoiceFromResponse', () => {
+  it('maps the first button to keeping the changes', () => {
+    expect(localChangesChoiceFromResponse(0)).toBe('keep');
+  });
+
+  it('maps the second button to resetting the changes', () => {
+    expect(localChangesChoiceFromResponse(1)).toBe('reset');
+  });
+
+  it('treats closing the dialog or the third button as a cancellation', () => {
+    expect(localChangesChoiceFromResponse(2)).toBe('cancel');
+    expect(localChangesChoiceFromResponse(-1)).toBe('cancel');
+  });
+});
+
+describe('importWithLocalChangesChoice', () => {
+  it('imports without asking when there are no local changes', async () => {
+    const runImport = vi.fn(async () => ({
+      ok: true as const,
+      fileName: 'book.xlsx',
+      sourcePath: 'book.xlsx',
+      contactCount: 1,
+      duplicates: [],
+    }));
+    const context = { hasLocalChanges: false, localChangesCount: 0, runImport };
+
+    await importWithLocalChangesChoice(context, 'book.xlsx', null);
+
+    expect(runImport).toHaveBeenCalledWith('book.xlsx', { keepLocalChanges: true });
   });
 });
 
